@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="MeeBG">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#1d4ed8"/></linearGradient>
+    <linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#e0ecff"/></linearGradient>
+    <clipPath id="c"><rect x="104" y="92" width="304" height="328" rx="40"/></clipPath>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#g)"/>
+  <rect x="104" y="92" width="304" height="328" rx="40" fill="url(#s)"/>
+  <g clip-path="url(#c)" fill="#c7dcfe"><rect x="104" y="92" width="38" height="38"/><rect x="180" y="92" width="38" height="38"/><rect x="256" y="92" width="38" height="38"/><rect x="332" y="92" width="38" height="38"/><rect x="142" y="130" width="38" height="38"/><rect x="218" y="130" width="38" height="38"/><rect x="294" y="130" width="38" height="38"/><rect x="370" y="130" width="38" height="38"/></g>
+  <circle cx="256" cy="212" r="52" fill="#1d4ed8"/>
+  <path d="M148 420c4-70 50-110 108-110s104 40 108 110z" fill="#1d4ed8"/>
+  <circle cx="256" cy="212" r="66" fill="none" stroke="#fff" stroke-width="10" stroke-dasharray="22 16" opacity=".9"/>
+  <circle cx="378" cy="388" r="62" fill="#22c55e" stroke="#fff" stroke-width="14"/>
+  <path d="M349 388l20 20 38-44" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

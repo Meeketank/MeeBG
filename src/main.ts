@@ -1,0 +1,466 @@
+import '@fontsource-variable/inter'
+import { applyRegion, coverRect, dominantColors, fitMax, floodRegion, gradientLine, outSize, parseColor, refineAlpha } from './core'
+import { MEE_APPS } from './apps'
+
+type Kind = 'none' | 'color' | 'gradient' | 'image' | 'blur'
+type Tool = 'move' | 'brush' | 'magic' | 'lasso' | 'pick' | 'pan'
+type CT = 'color' | 'c1' | 'c2'
+interface Bg { kind: Kind; color: string; c1: string; c2: string; angle: number; blur: number; img?: ImageBitmap; imgName?: string }
+interface Item {
+  id: number; name: string; w: number; h: number
+  orig: HTMLCanvasElement; mask: HTMLCanvasElement; cut: HTMLCanvasElement
+  thumb: string; status: 'queued' | 'working' | 'done' | 'error'; err?: string
+  bg: Bg; dx: number; dy: number; scale: number; rot: number; flip: boolean; shadow: number; aspect: string
+  shift: number; soft: number
+  undo: Uint8ClampedArray[]; redo: Uint8ClampedArray[]; base?: Uint8ClampedArray; palette?: string[]
+}
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
+const val = (id: string) => $<HTMLInputElement>(id)
+const MAX_SIDE = 3200
+const GROUPS: [string, string[]][] = [
+  ['Neutrals', ['#ffffff', '#f1f5f9', '#e2e8f0', '#94a3b8', '#475569', '#1e293b', '#0f172a', '#000000']],
+  ['Soft', ['#dbeafe', '#cffafe', '#d1fae5', '#fef3c7', '#fde2e2', '#fce7f3', '#ede9fe', '#ffedd5']],
+  ['Vivid', ['#2563eb', '#0891b2', '#16a34a', '#eab308', '#ea580c', '#dc2626', '#c026d3', '#7c3aed']],
+  ['Earth', ['#f5ebe0', '#d6ccc2', '#c8b79e', '#a47551', '#6b4f3a', '#4a5d4a', '#8a9a7b', '#2f3e46']],
+]
+const GRADS: [string, string][] = [['#1e3a8a', '#38bdf8'], ['#f6d365', '#fda085'], ['#a8e6cf', '#3d84a8'], ['#232526', '#414345'], ['#e9defa', '#fbfcdb'], ['#0f2027', '#2c5364']]
+
+const items: Item[] = []
+let cur: Item | null = null
+let tool: Tool = 'move', mode: 'erase' | 'restore' = 'erase'
+let showOrig = false, nextId = 1, fmt: 'png' | 'jpg' | 'webp' = 'png', ctarget: CT = 'color'
+let lasso: { x: number; y: number }[] = []
+let lastLook: Pick<Item, 'bg' | 'aspect' | 'shadow'> = { bg: { kind: 'none', color: '#2563eb', c1: '#1e3a8a', c2: '#38bdf8', angle: 135, blur: 14 }, aspect: 'orig', shadow: 0 }
+let pins: string[] = JSON.parse(localStorage.getItem('meebg-pins') ?? '[]')
+
+const cv = $<HTMLCanvasElement>('cv'), ctx = cv.getContext('2d')!
+const newCanvas = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c }
+const editing = () => tool === 'brush' || tool === 'magic' || tool === 'lasso' || tool === 'pick'
+
+// ---------- drawing ----------
+function paintBg(c: CanvasRenderingContext2D, w: number, h: number, it: Item) {
+  const b = it.bg
+  if (b.kind === 'color') { c.fillStyle = b.color; c.fillRect(0, 0, w, h) }
+  else if (b.kind === 'gradient') {
+    const [x0, y0, x1, y1] = gradientLine(w, h, b.angle)
+    const g = c.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, b.c1); g.addColorStop(1, b.c2)
+    c.fillStyle = g; c.fillRect(0, 0, w, h)
+  } else if (b.kind === 'image' && b.img) {
+    const r = coverRect(b.img.width, b.img.height, w, h); c.drawImage(b.img, r.sx, r.sy, r.sw, r.sh, 0, 0, w, h)
+  } else if (b.kind === 'blur') {
+    // shrink then enlarge: a blur that works on every browser, Safari included
+    const k = Math.max(2, b.blur) * (w / 1000) + 1
+    const s = newCanvas(Math.max(2, Math.round(w / k)), Math.max(2, Math.round(h / k)))
+    const r = coverRect(it.w, it.h, w, h), sc = s.getContext('2d')!; sc.imageSmoothingQuality = 'high'
+    sc.drawImage(it.orig, r.sx, r.sy, r.sw, r.sh, 0, 0, s.width, s.height)
+    c.imageSmoothingQuality = 'high'; c.drawImage(s, 0, 0, w, h)
+  }
+}
+/** edit = show the whole photo at its own size so brush and click positions map one to one. */
+function render(c: CanvasRenderingContext2D, w: number, h: number, it: Item, o: { edit?: boolean; original?: boolean } = {}) {
+  c.clearRect(0, 0, w, h)
+  if (o.original) { c.drawImage(it.orig, 0, 0, w, h); return }
+  paintBg(c, w, h, it)
+  if (it.status !== 'done') { c.drawImage(it.orig, 0, 0, w, h); return }
+  const k = o.edit ? 1 : Math.min(w / it.w, h / it.h) * it.scale
+  c.save()
+  if (o.edit) c.translate(w / 2, h / 2)
+  else { c.translate(w / 2 + it.dx * w, h / 2 + it.dy * h); c.rotate((it.rot * Math.PI) / 180); if (it.flip) c.scale(-1, 1) }
+  if (!o.edit && it.shadow > 0) { c.shadowColor = `rgba(0,0,0,${0.15 + it.shadow / 160})`; c.shadowBlur = (it.shadow / 100) * 40 * (w / 1000) + 2; c.shadowOffsetY = (it.shadow / 100) * 24 * (w / 1000) }
+  c.imageSmoothingQuality = 'high'
+  c.drawImage(it.cut, (-it.w * k) / 2, (-it.h * k) / 2, it.w * k, it.h * k)
+  c.restore()
+}
+function draw() {
+  if (!cur) return
+  const edit = editing()
+  const [ow, oh] = edit ? [cur.w, cur.h] : outSize(cur.w, cur.h, cur.aspect, Math.max(cur.w, cur.h))
+  const [pw, ph] = fitMax(ow, oh, 1800)
+  if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph }
+  render(ctx, pw, ph, cur, { edit, original: showOrig })
+  if (lasso.length > 1) {
+    ctx.save(); ctx.scale(pw / cur.w, ph / cur.h); ctx.beginPath(); lasso.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)))
+    ctx.lineWidth = 2.5 * (cur.w / 800); ctx.setLineDash([8 * (cur.w / 800), 6 * (cur.w / 800)]); ctx.strokeStyle = '#fff'; ctx.stroke()
+    ctx.lineDashOffset = 7 * (cur.w / 800); ctx.strokeStyle = '#2563eb'; ctx.stroke(); ctx.restore()
+  }
+}
+function layout() {
+  if (!cur) return
+  const v = $('view'), z = +val('zoom').value
+  const [ow, oh] = editing() ? [cur.w, cur.h] : outSize(cur.w, cur.h, cur.aspect, Math.max(cur.w, cur.h))
+  const k = Math.min((v.clientWidth - 28) / ow, (v.clientHeight - 28) / oh) * z
+  cv.style.width = Math.max(40, ow * k) + 'px'; cv.style.height = Math.max(40, oh * k) + 'px'
+}
+const redraw = () => { layout(); draw() }
+
+// ---------- mask ----------
+function alphaOf(c: HTMLCanvasElement): Uint8ClampedArray {
+  const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data
+  const a = new Uint8ClampedArray(c.width * c.height)
+  for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3]
+  return a
+}
+function setAlpha(c: HTMLCanvasElement, a: Uint8ClampedArray) {
+  const x = c.getContext('2d')!, img = x.createImageData(c.width, c.height)
+  for (let i = 0; i < a.length; i++) img.data[i * 4 + 3] = a[i]
+  x.putImageData(img, 0, 0)
+}
+function rebuildCut(it: Item) {
+  const refined = refineAlpha(alphaOf(it.mask), it.w, it.h, it.shift, it.soft)
+  const tmp = newCanvas(it.w, it.h); setAlpha(tmp, refined)
+  const c = it.cut.getContext('2d')!
+  c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, it.w, it.h); c.drawImage(it.orig, 0, 0)
+  c.globalCompositeOperation = 'destination-in'; c.drawImage(tmp, 0, 0); c.globalCompositeOperation = 'source-over'
+}
+function snapshot(it: Item) { it.undo.push(alphaOf(it.mask)); if (it.undo.length > 8) it.undo.shift(); it.redo = [] }
+function regionEdit(it: Item, region: ArrayLike<number>) {
+  snapshot(it); setAlpha(it.mask, applyRegion(alphaOf(it.mask), region, it.w, it.h, mode, Math.max(1, Math.round(it.w / 900)))); rebuildCut(it); syncPanel(); draw()
+}
+function stepHistory(dir: 'undo' | 'redo') {
+  if (!cur) return
+  const from = dir === 'undo' ? cur.undo : cur.redo, to = dir === 'undo' ? cur.redo : cur.undo
+  const a = from.pop(); if (!a) return
+  to.push(alphaOf(cur.mask)); setAlpha(cur.mask, a); rebuildCut(cur); syncPanel(); draw()
+}
+
+// ---------- model ----------
+function busy(text: string | null) { $('busy').hidden = text === null; if (text) $('busyText').textContent = text }
+async function cutout(it: Item) {
+  it.status = 'working'; renderQueue(); busy('Preparing the cutout model')
+  try {
+    const { removeBackground } = await import('@imgly/background-removal')
+    const blob: Blob = await new Promise((res) => it.orig.toBlob((b) => res(b!), 'image/png'))
+    const model = val('model').value as 'isnet_fp16' | 'isnet_quint8'
+    const out = await removeBackground(blob, {
+      publicPath: new URL('/imgly/', location.href).href, model, device: 'cpu',
+      progress: (key, c, t) => busy(key.startsWith('fetch:') ? `Loading the model, ${Math.round((c / t) * 100)} percent` : 'Cutting out the subject'),
+    })
+    const bmp = await createImageBitmap(out)
+    const mc = it.mask.getContext('2d')!; mc.clearRect(0, 0, it.w, it.h); mc.drawImage(bmp, 0, 0, it.w, it.h)
+    it.base = alphaOf(it.mask); rebuildCut(it); it.undo = []; it.redo = []; it.status = 'done'
+  } catch (e) { it.status = 'error'; it.err = e instanceof Error ? e.message : String(e) }
+  busy(null); renderQueue(); if (cur === it) { syncPanel(); redraw() }
+}
+let pumping = false
+async function pump() {
+  if (pumping) return; pumping = true
+  for (;;) { const it = items.find((i) => i.status === 'queued'); if (!it) break; await cutout(it) }
+  pumping = false
+}
+
+// ---------- items ----------
+async function addFiles(files: Iterable<File | Blob>, nameFor?: string) {
+  for (const f of files) {
+    if (!f.type.startsWith('image/')) continue
+    try {
+      const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' })
+      const [w, h] = fitMax(bmp.width, bmp.height, MAX_SIDE)
+      const orig = newCanvas(w, h), oc = orig.getContext('2d')!; oc.imageSmoothingQuality = 'high'; oc.drawImage(bmp, 0, 0, w, h)
+      const [tw, th] = fitMax(w, h, 160), t = newCanvas(tw, th); t.getContext('2d')!.drawImage(orig, 0, 0, tw, th)
+      const it: Item = {
+        id: nextId++, name: nameFor ?? ((f as File).name ?? '').replace(/\.[^.]+$/, '') ?? 'image', w, h, orig, mask: newCanvas(w, h), cut: newCanvas(w, h),
+        thumb: t.toDataURL('image/jpeg', 0.7), status: 'queued', bg: { ...lastLook.bg }, aspect: lastLook.aspect, shadow: lastLook.shadow,
+        dx: 0, dy: 0, scale: 1, rot: 0, flip: false, shift: 0, soft: 0, undo: [], redo: [],
+      }
+      if (!it.name) it.name = 'image'
+      items.push(it); if (!cur) select(it)
+    } catch { /* unreadable image: skip it */ }
+  }
+  if (items.length) go('app')
+  renderQueue(); pump()
+}
+function select(it: Item) { cur = it; renderQueue(); syncPanel(); redraw(); photoSwatches() }
+function renderQueue() {
+  const q = $('queue'); q.textContent = ''
+  for (const it of items) {
+    const b = document.createElement('button'); b.className = 'thumb' + (it === cur ? ' on' : ''); b.title = it.name
+    const im = new Image(); im.src = it.thumb; im.alt = it.name; b.append(im)
+    if (it.status !== 'done') { const s = document.createElement('i'); s.textContent = it.status === 'error' ? 'Failed' : it.status === 'working' ? 'Working' : 'Waiting'; b.append(s) }
+    b.onclick = () => select(it); q.append(b)
+  }
+}
+
+// ---------- colour ----------
+const tcolor = (it: Item) => it.bg[ctarget === 'color' ? 'color' : ctarget]
+function setColor(hex: string) {
+  if (!cur) return
+  if (ctarget === 'color') { cur.bg.kind = 'color'; cur.bg.color = hex } else { cur.bg.kind = 'gradient'; cur.bg[ctarget] = hex }
+  lastLook = { bg: { ...cur.bg }, aspect: cur.aspect, shadow: cur.shadow }; syncPanel(); draw()
+}
+function swatch(hex: string, onclick: () => void, small = false) {
+  const b = document.createElement('button'); b.style.background = hex; b.title = hex; b.setAttribute('aria-label', hex)
+  if (small) b.classList.add('small'); b.onclick = onclick; return b
+}
+function paintSwatches() {
+  const it = cur, now = it ? tcolor(it).toLowerCase() : ''
+  const fill = (id: string, list: string[]) => { const el = $(id); el.textContent = ''; list.forEach((c) => { const b = swatch(c, () => setColor(c)); if (c.toLowerCase() === now) b.classList.add('sel'); el.append(b) }) }
+  fill('pins', pins); $('pinsEmpty').hidden = pins.length > 0
+  fill('fromPhoto', it?.palette ?? [])
+  $('pin').textContent = pins.includes(now) ? 'Unpin colour' : 'Pin colour'
+}
+function photoSwatches() {
+  if (!cur) return
+  if (!cur.palette) { const [w, h] = fitMax(cur.w, cur.h, 96), t = newCanvas(w, h), x = t.getContext('2d')!; x.drawImage(cur.orig, 0, 0, w, h); cur.palette = dominantColors(x.getImageData(0, 0, w, h).data, 8) }
+  paintSwatches()
+}
+function buildPalette() {
+  const g = $('groups')
+  GROUPS.forEach(([name, list]) => {
+    const t = document.createElement('div'); t.className = 'gname'; t.textContent = name
+    const row = document.createElement('div'); row.className = 'sw'; list.forEach((c) => row.append(swatch(c, () => setColor(c)))); g.append(t, row)
+  })
+  const gp = $('gpresets')
+  GRADS.forEach(([a, c]) => { const b = document.createElement('button'); b.style.background = `linear-gradient(135deg,${a},${c})`; b.title = `${a} to ${c}`; b.onclick = () => { if (!cur) return; cur.bg.kind = 'gradient'; cur.bg.c1 = a; cur.bg.c2 = c; syncPanel(); draw() }; gp.append(b) })
+  const apply = () => {
+    const raw = val('code').value, hex = parseColor(raw) ?? namedColor(raw)
+    val('code').classList.toggle('bad', !hex && raw.trim() !== ''); if (hex) setColor(hex)
+  }
+  val('code').onchange = apply; val('code').onkeydown = (e) => e.key === 'Enter' && apply()
+  val('native').oninput = () => setColor(val('native').value)
+  $('pin').onclick = () => {
+    if (!cur) return; const c = tcolor(cur).toLowerCase()
+    pins = pins.includes(c) ? pins.filter((p) => p !== c) : [c, ...pins].slice(0, 24); localStorage.setItem('meebg-pins', JSON.stringify(pins)); paintSwatches()
+  }
+  $('pickPhoto').onclick = () => setTool('pick')
+  if ('EyeDropper' in window) {
+    $('eyedrop').hidden = false
+    $('eyedrop').onclick = async () => { try { const r = await new (window as unknown as { EyeDropper: new () => { open(): Promise<{ sRGBHex: string }> } }).EyeDropper().open(); setColor(r.sRGBHex) } catch { /* cancelled */ } }
+  }
+  document.querySelectorAll<HTMLElement>('#ctarget button').forEach((b) => (b.onclick = () => { ctarget = b.dataset.t as CT; syncPanel() }))
+}
+function namedColor(s: string): string | null { // CSS colour names, via the browser
+  const x = newCanvas(1, 1).getContext('2d')!; x.fillStyle = '#010203'; x.fillStyle = s.trim()
+  const v = x.fillStyle as string; return /^[a-z]+$/i.test(s.trim()) && v !== '#010203' ? v : null
+}
+
+// ---------- panel ----------
+const HINTS: Record<Tool, string> = {
+  move: 'Drag the subject to move it. Pinch on a phone to resize.',
+  brush: 'Paint over the part you want gone, or switch to Restore to bring a part back.',
+  magic: 'Click an area. Everything of a similar colour around it is removed or restored.',
+  lasso: 'Draw around a part and let go. It is removed or restored.',
+  pick: 'Click the photo to take that colour for the background.',
+  pan: 'Drag to scroll when zoomed in.',
+}
+function syncPanel() {
+  const it = cur; if (!it) return
+  const k = it.bg.kind
+  document.querySelectorAll<HTMLElement>('#bgkind button').forEach((b) => b.classList.toggle('on', b.dataset.k === k))
+  document.querySelectorAll<HTMLElement>('.grp').forEach((g) => (g.hidden = !(g.dataset.for ?? '').split(' ').includes(k)))
+  $('ctarget').hidden = k !== 'gradient'
+  if (k === 'gradient' && ctarget === 'color') ctarget = 'c1'
+  if (k !== 'gradient') ctarget = 'color'
+  document.querySelectorAll<HTMLElement>('#ctarget button').forEach((b) => b.classList.toggle('on', b.dataset.t === ctarget))
+  const c = tcolor(it); $('curSw').style.background = c; if (document.activeElement !== val('code')) val('code').value = c; val('native').value = c; val('code').classList.remove('bad')
+  val('gang').value = String(it.bg.angle); $('gangv').textContent = it.bg.angle + '°'
+  val('bluramt').value = String(it.bg.blur); $('blurv').textContent = String(it.bg.blur)
+  $('bgname').textContent = it.bg.imgName ?? 'No image chosen'
+  val('scale').value = String(Math.round(it.scale * 100)); $('scalev').textContent = Math.round(it.scale * 100) + '%'
+  val('rot').value = String(it.rot); $('rotv').textContent = it.rot + '°'
+  val('sh').value = String(it.shadow); $('shv').textContent = it.shadow ? it.shadow + '%' : 'Off'
+  document.querySelectorAll<HTMLElement>('#aspect button').forEach((b) => b.classList.toggle('on', b.dataset.a === it.aspect))
+  val('shift').value = String(it.shift); $('shiftv').textContent = String(it.shift)
+  val('soft').value = String(it.soft); $('softv').textContent = String(it.soft)
+  $<HTMLButtonElement>('undo').disabled = !it.undo.length; $<HTMLButtonElement>('redo').disabled = !it.redo.length
+  $('fmtnote').textContent = it.status === 'error' ? 'This image failed: ' + it.err : fmt === 'jpg' ? 'JPG has no transparency. A transparent background is saved as white.' : fmt === 'png' ? 'PNG keeps transparency.' : 'WebP keeps transparency and is smaller.'
+  $('qualv').textContent = val('qual').value + '%'
+  $('bsizev').textContent = val('bsize').value; $('bhardv').textContent = val('bhard').value + '%'; $('tolv').textContent = val('tol').value
+  paintSwatches()
+}
+function touch(fn: (it: Item) => void) { if (!cur) return; fn(cur); lastLook = { bg: { ...cur.bg }, aspect: cur.aspect, shadow: cur.shadow }; syncPanel(); redraw() }
+const tab = (name: string) => {
+  document.querySelectorAll<HTMLElement>('#tabs button').forEach((x) => x.classList.toggle('on', x.dataset.tab === name))
+  document.querySelectorAll<HTMLElement>('.tab').forEach((t) => (t.hidden = t.dataset.tab !== name))
+}
+function setTool(t: Tool) {
+  tool = t
+  document.querySelectorAll<HTMLElement>('#tools [data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === t))
+  document.querySelectorAll<HTMLElement>('#opts [data-for]').forEach((e) => (e.hidden = !e.dataset.for!.split(' ').includes(t)))
+  $('hintline').textContent = HINTS[t] + (editing() ? ' This view shows the whole photo.' : '')
+  cv.style.cursor = t === 'move' ? 'grab' : t === 'pan' ? 'default' : t === 'pick' ? 'crosshair' : t === 'lasso' || t === 'magic' ? 'crosshair' : 'none'
+  cv.style.touchAction = t === 'pan' ? 'auto' : 'none'; $('cursor').style.display = 'none'; lasso = []; redraw()
+}
+function setMode(m: 'erase' | 'restore') { mode = m; document.querySelectorAll<HTMLElement>('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === m)) }
+
+function build() {
+  buildPalette()
+  document.querySelectorAll<HTMLElement>('#bgkind button').forEach((b) => (b.onclick = () => {
+    const k = b.dataset.k as Kind
+    touch((it) => (it.bg.kind = k)); if (k === 'image' && !cur?.bg.img) $('bgfile').click()
+  }))
+  val('gang').oninput = () => touch((it) => (it.bg.angle = +val('gang').value))
+  val('bluramt').oninput = () => touch((it) => (it.bg.blur = +val('bluramt').value))
+  val('scale').oninput = () => touch((it) => (it.scale = +val('scale').value / 100))
+  val('rot').oninput = () => touch((it) => (it.rot = +val('rot').value))
+  val('sh').oninput = () => touch((it) => (it.shadow = +val('sh').value))
+  $('flip').onclick = () => touch((it) => (it.flip = !it.flip))
+  $('resetpos').onclick = () => touch((it) => { it.dx = it.dy = 0; it.scale = 1; it.rot = 0; it.flip = false })
+  document.querySelectorAll<HTMLElement>('#aspect button').forEach((b) => (b.onclick = () => touch((it) => (it.aspect = b.dataset.a!))))
+  $('bgall').onclick = () => { if (!cur) return; items.forEach((i) => { i.bg = { ...cur!.bg }; i.aspect = cur!.aspect; i.shadow = cur!.shadow }); redraw() }
+  $('pickbg').onclick = () => $('bgfile').click()
+  val('bgfile').onchange = async (e) => {
+    const f = (e.target as HTMLInputElement).files?.[0]; if (!f) return
+    const img = await createImageBitmap(f, { imageOrientation: 'from-image' })
+    touch((it) => { it.bg.kind = 'image'; it.bg.img = img; it.bg.imgName = f.name }); (e.target as HTMLInputElement).value = ''
+  }
+  const edge = (k: 'shift' | 'soft') => {
+    let t = 0
+    val(k).oninput = () => { if (!cur) return; cur[k] = +val(k).value; syncPanel(); clearTimeout(t); t = window.setTimeout(() => { if (cur) { rebuildCut(cur); draw() } }, 120) }
+  }
+  edge('shift'); edge('soft')
+  for (const id of ['bsize', 'bhard', 'qual', 'tol']) val(id).oninput = syncPanel
+  document.querySelectorAll<HTMLElement>('[data-pick]').forEach((b) => (b.onclick = () => setTool(b.dataset.pick as Tool)))
+  document.querySelectorAll<HTMLElement>('#mode button').forEach((b) => (b.onclick = () => setMode(b.dataset.m as 'erase' | 'restore')))
+  $('resetmask').onclick = () => { if (!cur?.base) return; setAlpha(cur.mask, cur.base); cur.shift = cur.soft = 0; cur.undo = []; cur.redo = []; rebuildCut(cur); syncPanel(); draw() }
+  $('redo-cut').onclick = () => { if (cur) { cur.status = 'queued'; cur.shift = cur.soft = 0; renderQueue(); pump() } }
+  document.querySelectorAll<HTMLElement>('#tabs button').forEach((b) => (b.onclick = () => tab(b.dataset.tab!)))
+  document.querySelectorAll<HTMLElement>('#fmt button').forEach((b) => (b.onclick = () => {
+    fmt = b.dataset.f as typeof fmt; document.querySelectorAll<HTMLElement>('#fmt button').forEach((x) => x.classList.toggle('on', x === b)); syncPanel()
+  }))
+  document.querySelectorAll<HTMLElement>('#tools [data-tool]').forEach((b) => (b.onclick = () => setTool(b.dataset.tool as Tool)))
+  $('undo').onclick = () => stepHistory('undo'); $('redo').onclick = () => stepHistory('redo')
+  const o = $('orig'), set = (v: boolean) => { showOrig = v; draw() }
+  o.onpointerdown = () => set(true); o.onpointerup = o.onpointerleave = o.onpointercancel = () => set(false)
+  val('zoom').oninput = redraw
+  $('dl').onclick = () => cur && download(cur)
+  $('dlall').onclick = async () => { for (const it of items) if (it.status === 'done') { await download(it); await new Promise((r) => setTimeout(r, 400)) } }
+  const pickFiles = () => val('file').click()
+  $('add').onclick = pickFiles; $('heroPick').onclick = pickFiles
+  val('file').onchange = (e) => { const t = e.target as HTMLInputElement; addFiles(Array.from(t.files ?? [])); t.value = '' }
+  $('heroSample').onclick = async () => { const r = await fetch('/demo/sample.jpg'); addFiles([await r.blob()], 'sample') }
+  $('theme').onclick = () => theme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light')
+  theme((localStorage.getItem('meebg-theme') ?? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')) as 'light' | 'dark')
+  addEventListener('resize', redraw)
+  let depth = 0; const veil = $('veil')
+  addEventListener('dragenter', () => { depth++; veil.classList.add('on') })
+  addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; veil.classList.remove('on') } })
+  addEventListener('dragover', (e) => e.preventDefault())
+  addEventListener('drop', (e) => { e.preventDefault(); depth = 0; veil.classList.remove('on'); addFiles(Array.from(e.dataTransfer?.files ?? [])) })
+  addEventListener('paste', (e) => addFiles(Array.from(e.clipboardData?.files ?? [])))
+  addEventListener('keydown', (e) => {
+    if (document.body.dataset.view !== 'app' || (e.target as HTMLElement).matches('input[type=text],select')) return
+    const k = e.key.toLowerCase()
+    if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); stepHistory(e.shiftKey ? 'redo' : 'undo'); return }
+    const map: Record<string, Tool> = { v: 'move', b: 'brush', m: 'magic', l: 'lasso', i: 'pick' }
+    if (map[k]) setTool(map[k]); else if (k === 'e') setMode(mode === 'erase' ? 'restore' : 'erase')
+    else if (k === '[' || k === ']') { val('bsize').value = String(Math.max(5, Math.min(300, +val('bsize').value + (k === ']' ? 10 : -10)))); syncPanel() }
+  })
+  // home page
+  const cmp = $('cmp'), range = val('cmpRange'); range.oninput = () => cmp.style.setProperty('--p', range.value + '%')
+  $('appsNav').innerHTML = MEE_APPS.map((a) => a.live
+    ? `<li><a href="${a.url}" target="_blank" rel="noopener">${a.name}${a.current ? ' <span class="tag">this app</span>' : ''}<small>${a.blurb}</small></a></li>`
+    : `<li><span class="off">${a.name} <span class="tag">${a.current ? 'this app, link soon' : 'soon'}</span><small>${a.blurb}</small></span></li>`).join('')
+  // reveal sections as they scroll in
+  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target) } }), { threshold: 0.12 })
+  document.querySelectorAll('.band h2, .band .sub, .cards article, .steps li, .faq details').forEach((el) => { el.classList.add('rv'); io.observe(el) })
+  $('yr').textContent = String(new Date().getFullYear())
+}
+function theme(t: 'light' | 'dark') { document.documentElement.dataset.theme = t; localStorage.setItem('meebg-theme', t) }
+function go(v: 'home' | 'app') { if (location.hash !== (v === 'app' ? '#app' : '')) history.pushState(null, '', v === 'app' ? '#app' : location.pathname); view() }
+function view() {
+  const app = location.hash === '#app' && items.length > 0
+  document.body.dataset.view = app ? 'app' : 'home'
+  if (location.hash === '#app' && !app) history.replaceState(null, '', location.pathname)
+  if (app) requestAnimationFrame(redraw); else scrollTo(0, 0)
+}
+
+// ---------- brush, wand, lasso, move ----------
+let tmpBrush: HTMLCanvasElement | null = null
+function stamp(it: Item, x: number, y: number) {
+  const size = +val('bsize').value * (it.w / 1000), r = Math.max(2, size / 2), hard = +val('bhard').value / 100
+  const grad = (c: CanvasRenderingContext2D, cx: number, cy: number) => {
+    const g = c.createRadialGradient(cx, cy, r * hard, cx, cy, r); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)')
+    c.fillStyle = g; c.beginPath(); c.arc(cx, cy, r, 0, 7); c.fill()
+  }
+  const m = it.mask.getContext('2d')!, k = it.cut.getContext('2d')!
+  m.globalCompositeOperation = mode === 'erase' ? 'destination-out' : 'source-over'; grad(m, x, y); m.globalCompositeOperation = 'source-over'
+  if (mode === 'erase') { k.globalCompositeOperation = 'destination-out'; grad(k, x, y); k.globalCompositeOperation = 'source-over' }
+  else {
+    const bx = Math.floor(x - r), by = Math.floor(y - r), bs = Math.ceil(r * 2) + 2
+    tmpBrush = tmpBrush ?? newCanvas(1, 1); tmpBrush.width = bs; tmpBrush.height = bs
+    const t = tmpBrush.getContext('2d')!; t.drawImage(it.orig, bx, by, bs, bs, 0, 0, bs, bs)
+    t.globalCompositeOperation = 'destination-in'; grad(t, x - bx, y - by); k.drawImage(tmpBrush, bx, by)
+  }
+}
+function pointerSetup() {
+  const pts = new Map<number, { x: number; y: number }>()
+  let last: { x: number; y: number } | null = null, painting = false, drawingLasso = false, pinch = 0, pinchScale = 1
+  const toImg = (e: PointerEvent) => { const r = cv.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * cur!.w, y: ((e.clientY - r.top) / r.height) * cur!.h } }
+  const cur$ = $('cursor')
+  const moveCursor = (e: PointerEvent) => {
+    if (tool !== 'brush' || !cur) { cur$.style.display = 'none'; return }
+    const px = +val('bsize').value * (cv.getBoundingClientRect().width / 1000)
+    Object.assign(cur$.style, { display: e.pointerType === 'mouse' ? 'block' : 'none', width: px + 'px', height: px + 'px', left: e.clientX + 'px', top: e.clientY + 'px' })
+  }
+  cv.onpointerleave = () => (cur$.style.display = 'none')
+  cv.onpointerdown = (e) => {
+    if (!cur || cur.status !== 'done' || tool === 'pan') return
+    cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (tool === 'move') {
+      cv.style.cursor = 'grabbing'; last = { x: e.clientX, y: e.clientY }
+      if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); pinchScale = cur.scale }
+    } else if (tool === 'brush') { snapshot(cur); painting = true; const p = toImg(e); last = p; stamp(cur, p.x, p.y); draw(); syncPanel() }
+    else if (tool === 'lasso') { drawingLasso = true; lasso = [toImg(e)] }
+    else if (tool === 'magic') {
+      const p = toImg(e), px = cur.orig.getContext('2d')!.getImageData(0, 0, cur.w, cur.h).data
+      regionEdit(cur, floodRegion(px, cur.w, cur.h, p.x, p.y, +val('tol').value, val('contig').checked))
+    } else if (tool === 'pick') {
+      const p = toImg(e), d = cur.orig.getContext('2d')!.getImageData(Math.min(cur.w - 1, Math.max(0, Math.round(p.x))), Math.min(cur.h - 1, Math.max(0, Math.round(p.y))), 1, 1).data
+      setColor('#' + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, '0')).join(''))
+    }
+  }
+  cv.onpointermove = (e) => {
+    moveCursor(e); if (!cur) return
+    if (pts.has(e.pointerId)) pts.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (tool === 'pick' && pts.has(e.pointerId)) { cv.onpointerdown!(e); return }
+    if (tool === 'move' && pts.size === 2) {
+      const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y)
+      cur.scale = Math.min(2.5, Math.max(0.2, pinchScale * (d / pinch))); syncPanel(); draw(); return
+    }
+    if (tool === 'move' && pts.size === 1 && last) {
+      const r = cv.getBoundingClientRect()
+      cur.dx += (e.clientX - last.x) / r.width; cur.dy += (e.clientY - last.y) / r.height; last = { x: e.clientX, y: e.clientY }; draw()
+    } else if (painting && last && tool === 'brush') {
+      const p = toImg(e), step = Math.max(1, +val('bsize').value * (cur.w / 1000) * 0.12)
+      const n = Math.max(1, Math.ceil(Math.hypot(p.x - last.x, p.y - last.y) / step))
+      for (let i = 1; i <= n; i++) stamp(cur, last.x + ((p.x - last.x) * i) / n, last.y + ((p.y - last.y) * i) / n)
+      last = p; draw()
+    } else if (drawingLasso) { const p = toImg(e), l = lasso[lasso.length - 1]; if (Math.hypot(p.x - l.x, p.y - l.y) > cur.w / 400) { lasso.push(p); draw() } }
+  }
+  const up = (e: PointerEvent) => {
+    pts.delete(e.pointerId)
+    if (tool === 'move') { cv.style.cursor = 'grab'; last = pts.size === 1 ? { ...[...pts.values()][0] } : null }
+    if (painting) { painting = false; if (cur && (cur.shift || cur.soft)) rebuildCut(cur); draw(); syncPanel() }
+    if (drawingLasso && cur) {
+      drawingLasso = false
+      if (lasso.length > 2) {
+        const t = newCanvas(cur.w, cur.h), x = t.getContext('2d')!; x.beginPath(); lasso.forEach((p, i) => (i ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y))); x.closePath(); x.fill()
+        const a = alphaOf(t), region = new Uint8Array(a.length); for (let i = 0; i < a.length; i++) region[i] = a[i] > 127 ? 1 : 0
+        lasso = []; regionEdit(cur, region)
+      } else { lasso = []; draw() }
+    }
+    if (tool === 'pick' && !pts.size) setTool('move')
+  }
+  cv.onpointerup = cv.onpointercancel = up
+}
+
+// ---------- export ----------
+async function download(it: Item) {
+  const long = +val('maxside').value || Math.max(it.w, it.h)
+  const [w, h] = outSize(it.w, it.h, it.aspect, Math.min(long, Math.max(it.w, it.h) * (it.aspect === 'orig' ? 1 : 1)))
+  const c = newCanvas(w, h), x = c.getContext('2d')!
+  if (fmt === 'jpg') { x.fillStyle = '#fff'; x.fillRect(0, 0, w, h) }
+  render(x, w, h, it)
+  const type = fmt === 'jpg' ? 'image/jpeg' : fmt === 'webp' ? 'image/webp' : 'image/png'
+  const blob: Blob = await new Promise((r) => c.toBlob((b) => r(b!), type, +val('qual').value / 100))
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${it.name}-meebg.${fmt}`
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+}
+
+build(); pointerSetup(); setTool('move'); setMode('erase'); view()
+addEventListener('popstate', view); addEventListener('hashchange', view)
+$('navOpen').onclick = (e) => { e.preventDefault(); if (items.length) go('app'); else val('file').click() }
+document.querySelectorAll<HTMLAnchorElement>('a.brand').forEach((a) => (a.onclick = (e) => { e.preventDefault(); go('home') }))
+// test hook, used by the headless checks
+;(window as unknown as { __meebg: object }).__meebg = { get items() { return items }, get cur() { return cur }, addFiles }

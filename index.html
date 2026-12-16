@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="MeeBG removes image backgrounds in your browser. Fine hair and edge detail, any colour or photo behind, free, no sign-in, no watermark. Your photos never leave your device.">
+<meta name="theme-color" content="#0a0f1e">
+<title>MeeBG: free background remover</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<link rel="apple-touch-icon" href="/logo.svg">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body data-view="home">
+
+<div id="homeView">
+  <header class="hnav">
+    <a class="brand" href="#" aria-label="MeeBG home"><img src="/logo.svg" width="30" height="30" alt=""><span>MeeBG</span></a>
+    <nav class="hlinks"><a href="#features">Features</a><a href="#how">How it works</a><a href="#faq">Questions</a></nav>
+    <a class="btn pri" href="#app" id="navOpen">Open editor</a>
+  </header>
+  <section class="hero">
+    <div class="hcopy">
+      <span class="pill">Free · no sign-in · no watermark</span>
+      <h1>Cut out any photo. <em>Keep every detail.</em></h1>
+      <p>MeeBG removes the background right in your browser, down to hair and fine edges. Put any colour, gradient or photo behind it, then download. Your images never leave your device.</p>
+      <div class="cta">
+        <button class="btn pri big" id="heroPick">Choose a photo</button>
+        <button class="btn ghost big" id="heroSample">Try a sample</button>
+      </div>
+      <p class="hint">or drop images anywhere on this page, or paste one</p>
+      <div class="chipsrow"><span>Works on phones</span><span>Batch many photos</span><span>PNG, JPG, WebP</span></div>
+    </div>
+    <div class="hdemo">
+      <div class="frame">
+        <div class="fbar"><i></i><i></i><i></i><span>meebg.meeket.in</span></div>
+        <div class="cmp" id="cmp">
+          <img class="after" src="/demo/sample-cut.png" alt="Cutout of the sample portrait on a blue gradient">
+          <img class="before" src="/demo/sample.jpg" alt="Original sample portrait">
+          <div class="bar" id="cmpBar"></div>
+          <span class="tag l">Original</span><span class="tag r">Cutout</span>
+        </div>
+        <input type="range" id="cmpRange" min="0" max="100" value="50" aria-label="Compare original and cutout">
+      </div>
+      <div class="float f1"><b>Hair kept</b> fine edge detail</div>
+      <div class="float f2"><b>On your device</b> nothing uploaded</div>
+    </div>
+  </section>
+
+  <section class="band" id="features">
+    <h2>Everything you need, nothing to sign up for</h2>
+    <p class="sub">A full background editor, not just a one-click remover.</p>
+    <div class="cards">
+      <article><h3>Detailed cutout</h3><p>An open AI model finds the subject, including hair, fur and whiskers. Pick Best or Fast quality.</p></article>
+      <article><h3>Remove or restore parts</h3><p>Paint with a soft brush, click to remove a region by colour, or draw a loop around a part. Switch any of them to restore. Undo and redo included.</p></article>
+      <article><h3>Colour palette</h3><p>Pick a colour from a palette, type a code (hex, rgb, hsl), pick it straight from your photo, or pin your favourites to reuse.</p></article>
+      <article><h3>Gradients and photos</h3><p>Two-colour gradients with angle and presets, your own background image, or a blurred copy of the original.</p></article>
+      <article><h3>Place and polish</h3><p>Move, resize, rotate and flip the subject. Add a soft shadow. Choose square, 4:5, 9:16, 16:9 or passport shapes.</p></article>
+      <article><h3>Batch and download</h3><p>Add many photos at once, apply one look to all, and download as PNG, JPG or WebP at the size you want.</p></article>
+    </div>
+  </section>
+
+  <section class="band alt" id="how">
+    <h2>Three steps</h2>
+    <ol class="steps">
+      <li><b>1</b><div><h3>Add your photo</h3><p>Choose files, drop them in, or paste from the clipboard.</p></div></li>
+      <li><b>2</b><div><h3>Wait a few seconds</h3><p>The cutout is made on your own device. The first run loads the model, later runs are quicker.</p></div></li>
+      <li><b>3</b><div><h3>Style and download</h3><p>Pick the new background, fix any spot with the brush, and save.</p></div></li>
+    </ol>
+  </section>
+
+  <section class="band" id="faq">
+    <h2>Questions</h2>
+    <div class="faq">
+      <details><summary>Are my photos uploaded anywhere?</summary><p>No. The model runs inside your browser. Nothing is sent to a server, and the site works offline once loaded.</p></details>
+      <details><summary>Is there a watermark or a limit?</summary><p>No watermark, no sign-in and no daily limit. Very large photos are scaled so the long side is at most 3200 px.</p></details>
+      <details><summary>How good is it on hair?</summary><p>It handles most hair and fur well. For the last few strands use Shrink or Soften in the Edges tab, or the brush to restore or remove spots.</p></details>
+      <details><summary>Why is the first photo slower?</summary><p>The first photo loads the model into memory. After that it is faster. A phone takes longer than a computer.</p></details>
+    </div>
+  </section>
+
+  <footer class="hfoot" aria-label="Site">
+    <div class="fwrap">
+      <div class="fbrand"><div class="brand"><img src="/logo.svg" width="26" height="26" alt=""><span>MeeBG</span></div>
+        <p>Developed by <a href="https://linkedin.com/in/meeketank" target="_blank" rel="noopener">Meeket Tank</a>. Your photos are processed on your device and never uploaded.</p></div>
+      <nav aria-label="MeeApps"><h5>MeeApps</h5><ul id="appsNav"></ul></nav>
+    </div>
+    <p class="fline">&copy; <span id="yr"></span> Meeket Tank &middot; MeeBI, MeeForms, MeeSite, MeeVE, MeePDF and MeeBG are MeeApps</p>
+  </footer>
+</div>
+
+<div id="editorView">
+<header class="top">
+  <a class="brand" href="#" aria-label="Back to the MeeBG home page"><img src="/logo.svg" width="28" height="28" alt=""><span>MeeBG</span></a>
+  <div class="grow"></div>
+  <label class="sel" title="Cutout model">Quality
+    <select id="model"><option value="isnet_fp16">Best</option><option value="isnet_quint8">Fast</option></select></label>
+  <button class="btn" id="theme" title="Switch theme" aria-label="Switch theme">Theme</button>
+  <button class="btn pri" id="add">Add images</button>
+  <input id="file" type="file" accept="image/*" multiple hidden>
+  <input id="bgfile" type="file" accept="image/*" hidden>
+</header>
+
+<main class="app" id="app">
+  <section class="stage" id="stageWrap">
+    <div class="tools" id="tools">
+      <button data-tool="move" class="on" title="Move and resize the subject (V)">Move</button>
+      <button data-tool="brush" title="Paint to remove or restore (B)">Brush</button>
+      <button data-tool="magic" title="Click a region to remove or restore it by colour (M)">Magic</button>
+      <button data-tool="lasso" title="Draw around a part to remove or restore it (L)">Lasso</button>
+      <button data-tool="pick" title="Take a colour from the photo (I)">Pick colour</button>
+      <button data-tool="pan" title="Scroll around when zoomed in">Pan</button>
+      <span class="sep"></span>
+      <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
+      <button id="redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
+      <button id="orig" title="Hold to see the original">Original</button>
+      <label class="zoom">Zoom <input id="zoom" type="range" min="1" max="4" step="0.25" value="1"></label>
+    </div>
+    <div class="opts" id="opts">
+      <div class="chips" id="mode" data-for="brush magic lasso"><button data-m="erase" class="on">Remove</button><button data-m="restore">Restore</button></div>
+      <label class="row mini" data-for="brush"><span>Size</span><input type="range" id="bsize" min="5" max="300" value="60"><output id="bsizev"></output></label>
+      <label class="row mini" data-for="brush"><span>Hardness</span><input type="range" id="bhard" min="0" max="100" value="60"><output id="bhardv"></output></label>
+      <label class="row mini" data-for="magic"><span>Tolerance</span><input type="range" id="tol" min="2" max="60" value="18"><output id="tolv"></output></label>
+      <label class="row mini chk" data-for="magic"><input type="checkbox" id="contig" checked><span>Only touching area</span></label>
+      <span class="hintline" id="hintline"></span>
+    </div>
+    <div class="view" id="view">
+      <div class="canvaswrap" id="cw"><canvas id="cv"></canvas></div>
+      <div class="cursor" id="cursor"></div>
+    </div>
+    <div class="busy" id="busy" hidden><div class="spin"></div><div id="busyText">Working</div></div>
+  </section>
+  <aside class="queue" id="queue" aria-label="Images"></aside>
+  <aside class="panel" id="panel">
+    <nav class="tabs" id="tabs"><button data-tab="bg" class="on">Background</button><button data-tab="edge">Edges</button><button data-tab="out">Download</button></nav>
+    <div class="tab" data-tab="bg">
+      <h3>Behind the subject</h3>
+      <div class="chips" id="bgkind">
+        <button data-k="none">Transparent</button><button data-k="color">Colour</button><button data-k="gradient">Gradient</button><button data-k="image">Image</button><button data-k="blur">Blurred</button>
+      </div>
+      <div class="grp" hidden data-for="color gradient" id="palette">
+        <div class="chips" id="ctarget" hidden><button data-t="c1" class="on">Start colour</button><button data-t="c2">End colour</button></div>
+        <div class="codebox"><span class="cur" id="curSw"></span><input id="code" type="text" spellcheck="false" autocapitalize="off" placeholder="#2f6f6a or rgb(47,111,106)" aria-label="Colour code"><label class="btn mini" title="Open the full colour picker">Custom<input type="color" id="native" hidden></label></div>
+        <div class="btnrow tight"><button class="btn mini" id="pickPhoto">Pick from photo</button><button class="btn mini" id="eyedrop" hidden>Screen eyedropper</button><button class="btn mini" id="pin">Pin colour</button></div>
+        <h4>My colours</h4><div class="sw" id="pins"></div><div class="note" id="pinsEmpty">Pinned colours stay here for next time.</div>
+        <h4>From this photo</h4><div class="sw" id="fromPhoto"></div>
+        <div id="groups"></div>
+      </div>
+      <div class="grp" hidden data-for="gradient"><label class="row">Angle <input type="range" id="gang" min="0" max="360"><output id="gangv"></output></label><h4>Presets</h4><div class="sw" id="gpresets"></div></div>
+      <div class="grp" hidden data-for="image"><button class="btn" id="pickbg">Choose a background image</button><div class="note" id="bgname">No image chosen</div></div>
+      <div class="grp" hidden data-for="blur"><label class="row">Blur <input type="range" id="bluramt" min="2" max="40"><output id="blurv"></output></label></div>
+      <h3>Subject</h3>
+      <label class="row">Size <input type="range" id="scale" min="20" max="250"><output id="scalev"></output></label>
+      <label class="row">Rotate <input type="range" id="rot" min="-180" max="180"><output id="rotv"></output></label>
+      <label class="row">Shadow <input type="range" id="sh" min="0" max="100"><output id="shv"></output></label>
+      <div class="btnrow"><button class="btn" id="flip">Flip</button><button class="btn" id="resetpos">Reset position</button></div>
+      <h3>Canvas shape</h3>
+      <div class="chips" id="aspect"><button data-a="orig" class="on">Original</button><button data-a="1:1">Square</button><button data-a="4:5">4:5</button><button data-a="9:16">9:16</button><button data-a="16:9">16:9</button><button data-a="7:9">Passport</button></div>
+      <div class="btnrow"><button class="btn" id="bgall">Use this look for all</button></div>
+      <p class="note">Drag the subject on the canvas to move it. Pinch on a phone to resize.</p>
+    </div>
+    <div class="tab" data-tab="edge" hidden>
+      <h3>Edge</h3>
+      <label class="row">Grow or shrink <input type="range" id="shift" min="-10" max="10" step="1"><output id="shiftv"></output></label>
+      <label class="row">Softness <input type="range" id="soft" min="0" max="10" step="1"><output id="softv"></output></label>
+      <p class="note">Shrink removes a leftover halo of the old background. Softness blends the edge.</p>
+      <h3>Remove or restore parts</h3>
+      <p class="note">Use the Brush, Magic or Lasso tool above the photo. Magic removes the area you click that matches its colour. Lasso removes what you draw around. Switch to Restore to bring a part back.</p>
+      <div class="btnrow"><button class="btn" data-pick="brush">Brush</button><button class="btn" data-pick="magic">Magic</button><button class="btn" data-pick="lasso">Lasso</button></div>
+      <h3>Cutout</h3>
+      <div class="btnrow"><button class="btn" id="redo-cut">Redo cutout</button><button class="btn" id="resetmask">Reset touch ups</button></div>
+    </div>
+    <div class="tab" data-tab="out" hidden>
+      <h3>File</h3>
+      <div class="chips" id="fmt"><button data-f="png" class="on">PNG</button><button data-f="jpg">JPG</button><button data-f="webp">WebP</button></div>
+      <label class="row">Quality <input type="range" id="qual" min="50" max="100" value="92"><output id="qualv"></output></label>
+      <label class="row">Longest side <select id="maxside"><option value="0">Original</option><option value="2048">2048 px</option><option value="1024">1024 px</option><option value="512">512 px</option></select></label>
+      <p class="note" id="fmtnote"></p>
+      <div class="btnrow"><button class="btn pri" id="dl">Download this image</button><button class="btn" id="dlall">Download all</button></div>
+    </div>
+  </aside>
+</main>
+</div>
+<div class="dropveil" id="veil">Drop images to start</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
