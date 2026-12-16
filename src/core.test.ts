@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest'
+import { blur, coverRect, fitMax, gradientLine, refineAlpha } from './core'
+
+const disc = (w: number, h: number, r: number) => {
+  const a = new Uint8ClampedArray(w * h)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) a[y * w + x] = Math.hypot(x - w / 2, y - h / 2) < r ? 255 : 0
+  return a
+}
+const sum = (a: ArrayLike<number>) => Array.from(a).reduce((s, v) => s + v, 0)
+
+describe('refineAlpha', () => {
+  const a = disc(60, 60, 15)
+  it('is the identity with no change', () => expect(refineAlpha(a, 60, 60, 0, 0)).toBe(a))
+  it('grows and shrinks the subject', () => {
+    expect(sum(refineAlpha(a, 60, 60, 4, 0))).toBeGreaterThan(sum(a))
+    expect(sum(refineAlpha(a, 60, 60, -4, 0))).toBeLessThan(sum(a))
+  })
+  it('softens the edge without moving the area much', () => {
+    const s = refineAlpha(a, 60, 60, 0, 3)
+    expect(Array.from(s).some((v) => v > 0 && v < 255)).toBe(true)
+    expect(Math.abs(sum(s) - sum(a)) / sum(a)).toBeLessThan(0.03)
+  })
+})
+describe('blur', () => {
+  it('keeps a flat field flat', () => {
+    const f = new Float32Array(100).fill(0.5)
+    blur(f, 10, 10, 3).forEach((v) => expect(v).toBeCloseTo(0.5, 5))
+  })
+})
+describe('geometry', () => {
+  it('gradient at 0 degrees runs left to right', () => {
+    const [x0, y0, x1, y1] = gradientLine(200, 100, 0)
+    expect([x0, y0, x1, y1]).toEqual([0, 50, 200, 50])
+  })
+  it('cover crops the longer side', () => {
+    const r = coverRect(400, 100, 100, 100)
+    expect(r.sh).toBe(100)
+    expect(r.sw).toBe(100)
+    expect(r.sx).toBe(150)
+  })
+  it('fitMax never upscales', () => {
+    expect(fitMax(100, 50, 400)).toEqual([100, 50])
+    expect(fitMax(4000, 2000, 2000)).toEqual([2000, 1000])
+  })
+})
+
+import { applyRegion, dominantColors, floodRegion, outSize, parseColor } from './core'
+describe('magic select', () => {
+  // left half red, right half blue
+  const w = 20, h = 10, px = new Uint8ClampedArray(w * h * 4)
+  for (let i = 0; i < w * h; i++) { const right = i % w >= 10; px.set(right ? [0, 0, 255, 255] : [255, 0, 0, 255], i * 4) }
+  it('picks only the clicked colour area', () => {
+    const r = floodRegion(px, w, h, 2, 2, 20, true)
+    expect(r.reduce((s, v) => s + v, 0)).toBe(100)
+  })
+  it('stays contiguous unless asked', () => {
+    const p2 = px.slice(); for (let y = 0; y < h; y++) p2.set([255, 0, 0, 255], (y * w + 15) * 4) // red stripe inside the blue
+    expect(floodRegion(p2, w, h, 2, 2, 20, true).reduce((s, v) => s + v, 0)).toBe(100)
+    expect(floodRegion(p2, w, h, 2, 2, 20, false).reduce((s, v) => s + v, 0)).toBe(110)
+  })
+  it('erases and restores a region', () => {
+    const a = new Uint8ClampedArray(w * h).fill(255), reg = floodRegion(px, w, h, 2, 2, 20, true)
+    const e = applyRegion(a, reg, w, h, 'erase', 0)
+    expect(e[0]).toBe(0); expect(e[15]).toBe(255)
+    expect(applyRegion(e, reg, w, h, 'restore', 0)[0]).toBe(255)
+  })
+  it('restore undoes a soft removal', () => {
+    const a = new Uint8ClampedArray(w * h).fill(255), reg = floodRegion(px, w, h, 2, 2, 20, true)
+    const back = applyRegion(applyRegion(a, reg, w, h, 'erase', 2), reg, w, h, 'restore', 2)
+    expect(Array.from(back).filter((v) => v < 200).length).toBe(0)
+  })
+})
+describe('colours', () => {
+  it('parses common forms', () => {
+    expect(parseColor('#abc')).toBe('#aabbcc'); expect(parseColor('FF8800')).toBe('#ff8800')
+    expect(parseColor('rgb(10, 20, 30)')).toBe('#0a141e'); expect(parseColor('255 0 0')).toBe('#ff0000')
+    expect(parseColor('hsl(0, 100%, 50%)')).toBe('#ff0000'); expect(parseColor('rgb(300,0,0)')).toBeNull(); expect(parseColor('banana')).toBeNull()
+  })
+  it('finds both halves of a two colour picture', () => {
+    const p = new Uint8ClampedArray(400); for (let i = 0; i < 100; i++) p.set(i < 50 ? [255, 0, 0, 255] : [0, 0, 255, 255], i * 4)
+    expect(dominantColors(p, 4).sort()).toEqual(['#0000ff', '#ff0000'])
+  })
+  it('sizes outputs by aspect', () => {
+    expect(outSize(400, 300, 'orig', 400)).toEqual([400, 300]); expect(outSize(400, 300, '4:5', 1000)).toEqual([800, 1000]); expect(outSize(400, 300, '16:9', 1600)).toEqual([1600, 900])
+  })
+})
