@@ -1,6 +1,7 @@
 import '@fontsource-variable/inter'
-import { applyRegion, coverRect, dominantColors, fitMax, floodRegion, gradientLine, outSize, parseColor, refineAlpha } from './core'
+import { applyRegion, matte, coverRect, dominantColors, fitMax, floodRegion, gradientLine, outSize, parseColor, refineAlpha } from './core'
 import { MEE_APPS } from './apps'
+import { birefnetMask, loadBiRefNet } from './birefnet'
 
 type Kind = 'none' | 'color' | 'gradient' | 'image' | 'blur'
 type Tool = 'move' | 'brush' | 'magic' | 'lasso' | 'pick' | 'pan'
@@ -8,7 +9,8 @@ type CT = 'color' | 'c1' | 'c2'
 interface Bg { kind: Kind; color: string; c1: string; c2: string; angle: number; blur: number; img?: ImageBitmap; imgName?: string }
 interface Item {
   id: number; name: string; w: number; h: number
-  orig: HTMLCanvasElement; mask: HTMLCanvasElement; cut: HTMLCanvasElement
+  orig: HTMLCanvasElement; mask: HTMLCanvasElement; cut: HTMLCanvasElement; fg: HTMLCanvasElement
+  raw?: Uint8ClampedArray; detail: number
   thumb: string; status: 'queued' | 'working' | 'done' | 'error'; err?: string
   bg: Bg; dx: number; dy: number; scale: number; rot: number; flip: boolean; shadow: number; aspect: string
   shift: number; soft: number; solid: number
@@ -110,7 +112,7 @@ function rebuildCut(it: Item) {
   const refined = refineAlpha(alphaOf(it.mask), it.w, it.h, it.shift, it.soft, it.solid / 100)
   const tmp = newCanvas(it.w, it.h); setAlpha(tmp, refined)
   const c = it.cut.getContext('2d')!
-  c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, it.w, it.h); c.drawImage(it.orig, 0, 0)
+  c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, it.w, it.h); c.drawImage(it.fg, 0, 0)
   c.globalCompositeOperation = 'destination-in'; c.drawImage(tmp, 0, 0); c.globalCompositeOperation = 'source-over'
 }
 function snapshot(it: Item) { it.undo.push(alphaOf(it.mask)); if (it.undo.length > 8) it.undo.shift(); it.redo = [] }
@@ -126,20 +128,65 @@ function stepHistory(dir: 'undo' | 'redo') {
 
 // ---------- model ----------
 function busy(text: string | null) { $('busy').hidden = text === null; if (text) $('busyText').textContent = text }
+/** Detail refine: model mask -> colour-aware alpha and cleaned edge colours (see core.matte). Runs on at most 1536 px. */
+function applyMatte(it: Item) {
+  if (!it.raw) return
+  const k = Math.min(1, 1536 / Math.max(it.w, it.h)), mw = Math.max(1, Math.round(it.w * k)), mh = Math.max(1, Math.round(it.h * k))
+  const rawC = newCanvas(it.w, it.h); setAlpha(rawC, it.raw)
+  const sc = newCanvas(mw, mh), sx = sc.getContext('2d')!; sx.imageSmoothingQuality = 'high'; sx.drawImage(it.orig, 0, 0, mw, mh)
+  const ac = newCanvas(mw, mh); ac.getContext('2d')!.drawImage(rawC, 0, 0, mw, mh)
+  const res = matte(sx.getImageData(0, 0, mw, mh).data, alphaOf(ac), mw, mh, it.detail / 100)
+  const fgSmall = newCanvas(mw, mh); fgSmall.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(res.fg), mw, mh), 0, 0)
+  const alphaSmall = newCanvas(mw, mh); setAlpha(alphaSmall, res.alpha)
+  const mc = it.mask.getContext('2d')!; mc.globalCompositeOperation = 'source-over'; mc.clearRect(0, 0, it.w, it.h); mc.imageSmoothingQuality = 'high'; mc.drawImage(alphaSmall, 0, 0, it.w, it.h)
+  const fg = newCanvas(it.w, it.h), fx = fg.getContext('2d')!; fx.drawImage(it.orig, 0, 0)
+  if (k === 1) fx.drawImage(fgSmall, 0, 0)
+  else { // clean colours only along the soft edge, keep the full resolution photo everywhere else
+    const up = newCanvas(it.w, it.h), ux = up.getContext('2d')!; ux.imageSmoothingQuality = 'high'; ux.drawImage(fgSmall, 0, 0, it.w, it.h)
+    const a = alphaOf(it.mask), o = fx.getImageData(0, 0, it.w, it.h), u = ux.getImageData(0, 0, it.w, it.h)
+    for (let i = 0; i < a.length; i++) if (a[i] > 4 && a[i] < 250) { o.data[i * 4] = u.data[i * 4]; o.data[i * 4 + 1] = u.data[i * 4 + 1]; o.data[i * 4 + 2] = u.data[i * 4 + 2] }
+    fx.putImageData(o, 0, 0)
+  }
+  it.fg = fg
+}
 async function cutout(it: Item) {
   it.status = 'working'; renderQueue(); busy('Preparing the cutout model')
   try {
+    const q = val('model').value
+    let usedMax = false
+    if (q === 'max') { // experimental WebGPU model: on any failure fall through to the standard path
+      try {
+        await loadBiRefNet((d, t) => busy(`Downloading the detail model once, ${Math.round(d / 1e6)} of ${Math.round(t / 1e6)} MB`))
+        busy('Cutting out in fine detail, this takes a while'); await new Promise((r) => setTimeout(r, 30))
+        it.raw = await birefnetMask(it.orig); usedMax = true
+      } catch (e) { console.warn('max detail unavailable', e); busy('Max detail is not available here, using Best'); await new Promise((r) => setTimeout(r, 1200)) }
+    }
+    if (usedMax) {
+      busy('Refining edges and colours'); await new Promise((r) => setTimeout(r, 30))
+      applyMatte(it); it.base = alphaOf(it.mask); rebuildCut(it); it.undo = []; it.redo = []; it.status = 'done'
+      busy(null); renderQueue(); if (cur === it) { syncPanel(); redraw() }; return
+    }
     const { removeBackground } = await import('@imgly/background-removal')
-    const blob: Blob = await new Promise((res) => it.orig.toBlob((b) => res(b!), 'image/png'))
-    const model = val('model').value as 'isnet_fp16' | 'isnet_quint8'
-    const out = await removeBackground(blob, {
-      publicPath: new URL('/imgly/', location.href).href, model, device: 'cpu',
-      progress: (key, c, t) => busy(key.startsWith('fetch:') ? `Loading the model, ${Math.round((c / t) * 100)} percent` : 'Cutting out the subject'),
-    })
-    const bmp = await createImageBitmap(out)
-    const mc = it.mask.getContext('2d')!; mc.clearRect(0, 0, it.w, it.h); mc.drawImage(bmp, 0, 0, it.w, it.h)
+    const model = q === 'fast' ? 'isnet_quint8' : 'isnet_fp16', passes = q === 'fast' || q === 'balanced' ? 1 : 2
+    const run = async (src: HTMLCanvasElement, pass: number) => {
+      const blob: Blob = await new Promise((res) => src.toBlob((b) => res(b!), 'image/png'))
+      const out = await removeBackground(blob, {
+        publicPath: new URL('/imgly/', location.href).href, model, device: 'cpu',
+        progress: (key, c, t) => busy(key.startsWith('fetch:') ? `Loading the model, ${Math.round((c / t) * 100)} percent` : `Cutting out the subject${passes > 1 ? `, pass ${pass} of ${passes}` : ''}`),
+      })
+      const bmp = await createImageBitmap(out), c = newCanvas(it.w, it.h), x = c.getContext('2d')!
+      if (src !== it.orig) { x.translate(it.w, 0); x.scale(-1, 1) } // undo the mirror
+      x.drawImage(bmp, 0, 0, it.w, it.h); return alphaOf(c)
+    }
+    let a = await run(it.orig, 1)
+    if (passes > 1) { // second look at the mirrored photo, averaged: the model's mistakes rarely match
+      const f = newCanvas(it.w, it.h), fx = f.getContext('2d')!; fx.translate(it.w, 0); fx.scale(-1, 1); fx.drawImage(it.orig, 0, 0)
+      const b = await run(f, 2); a = Uint8ClampedArray.from(a, (v, i) => (v + b[i]) / 2)
+    }
+    busy('Refining edges and colours'); await new Promise((r) => setTimeout(r, 30))
+    it.raw = a; applyMatte(it)
     it.base = alphaOf(it.mask); rebuildCut(it); it.undo = []; it.redo = []; it.status = 'done'
-  } catch (e) { it.status = 'error'; it.err = e instanceof Error ? e.message : String(e) }
+  } catch (e) { console.error('cutout failed', e); it.status = 'error'; it.err = e instanceof Error ? e.message : String(e) }
   busy(null); renderQueue(); if (cur === it) { syncPanel(); redraw() }
 }
 let pumping = false
@@ -159,7 +206,7 @@ async function addFiles(files: Iterable<File | Blob>, nameFor?: string) {
       const orig = newCanvas(w, h), oc = orig.getContext('2d')!; oc.imageSmoothingQuality = 'high'; oc.drawImage(bmp, 0, 0, w, h)
       const [tw, th] = fitMax(w, h, 160), t = newCanvas(tw, th); t.getContext('2d')!.drawImage(orig, 0, 0, tw, th)
       const it: Item = {
-        id: nextId++, name: nameFor ?? ((f as File).name ?? '').replace(/\.[^.]+$/, '') ?? 'image', w, h, orig, mask: newCanvas(w, h), cut: newCanvas(w, h),
+        id: nextId++, name: nameFor ?? ((f as File).name ?? '').replace(/\.[^.]+$/, '') ?? 'image', w, h, orig, fg: orig, detail: 85, mask: newCanvas(w, h), cut: newCanvas(w, h),
         thumb: t.toDataURL('image/jpeg', 0.7), status: 'queued', bg: { ...lastLook.bg }, aspect: lastLook.aspect, shadow: lastLook.shadow,
         dx: 0, dy: 0, scale: 1, rot: 0, flip: false, shift: 0, soft: 0, solid: 0, undo: [], redo: [],
       }
@@ -262,6 +309,7 @@ function syncPanel() {
   document.querySelectorAll<HTMLElement>('#aspect button').forEach((b) => b.classList.toggle('on', b.dataset.a === it.aspect))
   val('shift').value = String(it.shift); $('shiftv').textContent = String(it.shift)
   val('soft').value = String(it.soft); $('softv').textContent = String(it.soft)
+  val('detail').value = String(it.detail); $('detailv').textContent = it.detail + '%'
   val('solid').value = String(it.solid); $('solidv').textContent = it.solid ? it.solid + '%' : 'Off'
   $<HTMLButtonElement>('undo').disabled = !it.undo.length; $<HTMLButtonElement>('redo').disabled = !it.redo.length
   $('fmtnote').textContent = it.status === 'error' ? 'This image failed: ' + it.err : fmt === 'jpg' ? 'JPG has no transparency. A transparent background is saved as white.' : fmt === 'png' ? 'PNG keeps transparency.' : 'WebP keeps transparency and is smaller.'
@@ -306,6 +354,12 @@ function build() {
     const img = await createImageBitmap(f, { imageOrientation: 'from-image' })
     touch((it) => { it.bg.kind = 'image'; it.bg.img = img; it.bg.imgName = f.name }); (e.target as HTMLInputElement).value = ''
   }
+    val('detail').onchange = async () => {
+    if (!cur?.raw) return; const it = cur
+    busy('Refining detail'); await new Promise((r) => setTimeout(r, 30))
+    snapshot(it); it.detail = +val('detail').value; applyMatte(it); it.base = alphaOf(it.mask); rebuildCut(it); busy(null); syncPanel(); draw()
+  }
+  val('detail').oninput = () => ($('detailv').textContent = val('detail').value + '%')
   const edge = (k: 'shift' | 'soft' | 'solid') => {
     let t = 0
     val(k).oninput = () => { if (!cur) return; cur[k] = +val(k).value; syncPanel(); clearTimeout(t); t = window.setTimeout(() => { if (cur) { rebuildCut(cur); draw() } }, 120) }
@@ -333,6 +387,7 @@ function build() {
   val('file').onchange = (e) => { const t = e.target as HTMLInputElement; addFiles(Array.from(t.files ?? [])); t.value = '' }
   $('heroSample').onclick = async () => { const r = await fetch('/demo/sample.jpg'); addFiles([await r.blob()], 'sample') }
   $('theme').onclick = () => theme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light')
+  if ('gpu' in navigator) $('maxopt').hidden = false // needs WebGPU
   theme((localStorage.getItem('meebg-theme') ?? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')) as 'light' | 'dark')
   addEventListener('resize', redraw)
   let depth = 0; const veil = $('veil')
@@ -466,4 +521,4 @@ addEventListener('popstate', view); addEventListener('hashchange', view)
 $('navOpen').onclick = (e) => { e.preventDefault(); if (items.length) go('app'); else val('file').click() }
 document.querySelectorAll<HTMLAnchorElement>('a.brand').forEach((a) => (a.onclick = (e) => { e.preventDefault(); go('home') }))
 // test hook, used by the headless checks
-;(window as unknown as { __meebg: object }).__meebg = { get items() { return items }, get cur() { return cur }, addFiles }
+;(window as unknown as { __meebg: object }).__meebg = { get items() { return items }, get cur() { return cur }, addFiles, setDetail(d: number) { if (!cur?.raw) return; cur.detail = d; applyMatte(cur); cur.base = alphaOf(cur.mask); rebuildCut(cur) } }

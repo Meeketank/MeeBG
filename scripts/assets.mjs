@@ -14,11 +14,11 @@ for (const [key, from] of Object.entries(models)) {
   for (const c of src[from].chunks) { c.name = c.hash; fs.copyFileSync(path.join(data, c.hash), path.join(out, c.hash)) }
 }
 const mime = { wasm: 'application/wasm', mjs: 'text/javascript' }
-for (const ext of ['wasm', 'mjs']) {
-  const f = `ort-wasm-simd-threaded.${ext}`
+for (const [ext, base] of [['wasm', 'ort-wasm-simd-threaded'], ['mjs', 'ort-wasm-simd-threaded'], ['wasm', 'ort-wasm-simd-threaded.jsep'], ['mjs', 'ort-wasm-simd-threaded.jsep']]) {
+  const f = `${base}.${ext}`
   const size = fs.statSync(path.join(ort, f)).size
   fs.copyFileSync(path.join(ort, f), path.join(out, f))
-  res[`/onnxruntime-web/ort-wasm-simd-threaded.${ext}`] = { chunks: [{ name: f, offsets: [0, size] }], size, mime: mime[ext] }
+  res[`/onnxruntime-web/${base}.${ext}`] = { chunks: [{ name: f, offsets: [0, size] }], size, mime: mime[ext] }
 }
 fs.writeFileSync(path.join(out, 'resources.json'), JSON.stringify(res))
 console.log('assets ready')

@@ -91,3 +91,25 @@ describe('colours', () => {
     expect(outSize(400, 300, 'orig', 400)).toEqual([400, 300]); expect(outSize(400, 300, '4:5', 1000)).toEqual([800, 1000]); expect(outSize(400, 300, '16:9', 1600)).toEqual([1600, 900])
   })
 })
+
+import { matte } from './core'
+describe('matte', () => {
+  const w = 64, h = 64, px = new Uint8ClampedArray(w * h * 4), A = new Uint8ClampedArray(w * h)
+  // red disc on blue; the model mask has a see-through patch inside the disc and a soft ring
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, d = Math.hypot(x - 32, y - 32), inside = d < 20
+    px.set(inside ? [220, 30, 30, 255] : [20, 40, 200, 255], i * 4)
+    A[i] = inside ? 255 : 0
+    if (inside && x > 28 && x < 38 && y > 28 && y < 38) A[i] = 90
+  }
+  const m = matte(px, A, w, h, 1)
+  it('solidifies a ghost patch where fore and background differ', () => expect(m.alpha[32 * w + 32]).toBeGreaterThan(220))
+  it('keeps the outside empty and the inside full', () => { expect(m.alpha[2 * w + 2]).toBe(0); expect(m.alpha[32 * w + 18]).toBe(255) })
+  it('returns the mask untouched at detail 0', () => expect(Array.from(matte(px, A, w, h, 0).alpha)).toEqual(Array.from(A)))
+  it('cleans edge colour: a half blue half red pixel gets a red foreground', () => {
+    const p2 = px.slice(), A2 = A.slice(), i = 32 * w + 12 // on the rim
+    p2.set([120, 35, 115, 255], i * 4); A2[i] = 128
+    const r = matte(p2, A2, w, h, 1)
+    expect(r.fg[i * 4]).toBeGreaterThan(r.fg[i * 4 + 2])
+  })
+})

@@ -136,3 +136,80 @@ export function outSize(w: number, h: number, aspect: string, long: number): [nu
   const [a, b] = aspect.split(':').map(Number), r = a / b
   return r >= 1 ? [long, Math.max(1, Math.round(long / r))] : [Math.max(1, Math.round(long * r)), long]
 }
+
+// ---------- matting: turns the model's soft mask into a detailed alpha plus clean foreground colour ----------
+
+/** Guided filter (He et al.): smooths `p` but keeps the edges that `guide` has. */
+export function guidedFilter(guide: Float32Array, p: Float32Array, w: number, h: number, r: number, eps: number): Float32Array {
+  const mI = boxBlur(guide, w, h, r), mP = boxBlur(p, w, h, r)
+  const II = guide.map((v) => v * v), IP = guide.map((v, i) => v * p[i])
+  const cII = boxBlur(II, w, h, r), cIP = boxBlur(IP, w, h, r)
+  const a = new Float32Array(guide.length), b = new Float32Array(guide.length)
+  for (let i = 0; i < a.length; i++) { const v = cII[i] - mI[i] * mI[i]; a[i] = (cIP[i] - mI[i] * mP[i]) / (v + eps); b[i] = mP[i] - a[i] * mI[i] }
+  const ma = boxBlur(a, w, h, r), mb = boxBlur(b, w, h, r)
+  return Float32Array.from(guide, (v, i) => ma[i] * v + mb[i])
+}
+
+const smooth = (e0: number, e1: number, x: number) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t) }
+
+/** Local average colour of the pixels selected by weight `wt`, filled outward where nothing was selected nearby. */
+function localColour(chan: Float32Array, wt: Float32Array, w: number, h: number, r1: number, r2: number): Float32Array {
+  const cw = chan.map((v, i) => v * wt[i])
+  const n1 = blur(cw, w, h, r1), d1 = blur(wt, w, h, r1), n2 = blur(cw, w, h, r2), d2 = blur(wt, w, h, r2)
+  return Float32Array.from(chan, (v, i) => (d1[i] > 0.02 ? n1[i] / d1[i] : d2[i] > 0.004 ? n2[i] / d2[i] : v))
+}
+
+export interface Matte { alpha: Uint8ClampedArray; fg: Uint8ClampedArray /* RGBA, opaque, edge colours cleaned */; changed: number }
+
+/**
+ * rgba: the photo. alpha: the model's mask (0..255). detail 0..1 blends from the model mask to the refined one.
+ * 1. unknown band = soft or boundary pixels. 2. estimate local foreground and background colour from the sure pixels.
+ * 3. solve the compositing equation for alpha where the two colours differ enough. 4. guided filter along photo edges.
+ * 5. blur-fusion foreground colour so old background does not tint the edge.
+ */
+export function matte(rgba: Uint8ClampedArray, alpha: Uint8ClampedArray, w: number, h: number, detail = 1): Matte {
+  const n = w * h, bw = Math.max(2, Math.round(Math.max(w, h) / 180))
+  const R = new Float32Array(n), G = new Float32Array(n), B = new Float32Array(n), A0 = new Float32Array(n)
+  for (let i = 0; i < n; i++) { R[i] = rgba[i * 4] / 255; G[i] = rgba[i * 4 + 1] / 255; B[i] = rgba[i * 4 + 2] / 255; A0[i] = alpha[i] / 255 }
+  const fg = new Uint8ClampedArray(rgba.length), out = new Uint8ClampedArray(n)
+  let any = false
+  for (let i = 0; i < n; i++) if (A0[i] > 0.03) { any = true; break }
+  if (!any || detail <= 0) { fg.set(rgba); for (let i = 3; i < fg.length; i += 4) fg[i] = 255; out.set(alpha); return { alpha: out, fg, changed: 0 } }
+
+  const wF = A0.map((v) => (v > 0.92 ? 1 : 0)), wB = A0.map((v) => (v < 0.08 ? 1 : 0))
+  const r1 = bw * 2 + 1, r2 = bw * 12
+  const Fh = [R, G, B].map((c) => localColour(c, wF, w, h, r1, r2)), Bh = [R, G, B].map((c) => localColour(c, wB, w, h, r1, r2))
+  const near = blur(A0, w, h, bw)
+  const a1 = new Float32Array(n), unknown = new Uint8Array(n)
+  for (let i = 0; i < n; i++) {
+    const a = A0[i]
+    const u = (near[i] > 0.03 && near[i] < 0.97) || (a > 0.03 && a < 0.97)
+    if (!u) { a1[i] = a < 0.5 ? 0 : 1; continue }
+    unknown[i] = 1
+    const dr = Fh[0][i] - Bh[0][i], dg = Fh[1][i] - Bh[1][i], db = Fh[2][i] - Bh[2][i], d2 = dr * dr + dg * dg + db * db
+    const est = Math.min(1, Math.max(0, ((R[i] - Bh[0][i]) * dr + (G[i] - Bh[1][i]) * dg + (B[i] - Bh[2][i]) * db) / (d2 + 1e-6)))
+    const c = smooth(20 / 255, 80 / 255, Math.sqrt(d2))
+    const trust = Math.pow(Math.abs(a - 0.5) * 2, 2) // sure pixels keep the model's answer
+    a1[i] = trust * a + (1 - trust) * (c * est + (1 - c) * a)
+  }
+  const guide = Float32Array.from(R, (v, i) => 0.299 * v + 0.587 * G[i] + 0.114 * B[i])
+  const a2 = guidedFilter(guide, a1, w, h, Math.max(2, bw), 1e-3)
+  const af = new Float32Array(n)
+  let changed = 0
+  for (let i = 0; i < n; i++) {
+    af[i] = unknown[i] ? Math.min(1, Math.max(0, A0[i] + detail * (a2[i] - A0[i]))) : a1[i] * detail + A0[i] * (1 - detail)
+    if (Math.abs(af[i] - A0[i]) > 0.1) changed++
+    out[i] = Math.round(af[i] * 255)
+  }
+  for (let i = 0; i < n; i++) {
+    const a = af[i]
+    for (let k = 0; k < 3; k++) {
+      const I = k === 0 ? R[i] : k === 1 ? G[i] : B[i]
+      let f = I
+      if (a > 0.01 && a < 0.98) { const Fk = Fh[k][i], Bk = Bh[k][i]; f = Fk + (a * (I - a * Fk - (1 - a) * Bk)) / (a * a + (1 - a) * (1 - a)) }
+      fg[i * 4 + k] = Math.round(Math.min(1, Math.max(0, f)) * 255)
+    }
+    fg[i * 4 + 3] = 255
+  }
+  return { alpha: out, fg, changed }
+}

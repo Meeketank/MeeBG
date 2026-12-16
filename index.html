@@ -93,7 +93,7 @@
   <a class="brand" href="#" aria-label="Back to the MeeBG home page"><img src="/logo.svg" width="28" height="28" alt=""><span>MeeBG</span></a>
   <div class="grow"></div>
   <label class="sel" title="Cutout model">Quality
-    <select id="model"><option value="isnet_fp16">Best</option><option value="isnet_quint8">Fast</option></select></label>
+    <select id="model"><option value="max" hidden id="maxopt">Max detail (experimental)</option><option value="best">Best</option><option value="balanced">Balanced</option><option value="fast">Fast</option></select></label>
   <button class="btn" id="theme" title="Switch theme" aria-label="Switch theme">Theme</button>
   <button class="btn pri" id="add">Add images</button>
   <input id="file" type="file" accept="image/*" multiple hidden>
@@ -160,6 +160,9 @@
       <p class="note">Drag the subject on the canvas to move it. Pinch on a phone to resize.</p>
     </div>
     <div class="tab" data-tab="edge" hidden>
+      <h3>Detail</h3>
+      <label class="row">Detail refine <input type="range" id="detail" min="0" max="100" step="5"><output id="detailv"></output></label>
+      <p class="note">Rebuilds fine edges (hair, leaves) from the photo's own colours and cleans old background colour off the edge. Lower it if it invents too much. This redoes brush edits, but Undo brings them back.</p>
       <h3>Edge</h3>
       <label class="row">Grow or shrink <input type="range" id="shift" min="-10" max="10" step="1"><output id="shiftv"></output></label>
       <label class="row">Softness <input type="range" id="soft" min="0" max="10" step="1"><output id="softv"></output></label>
