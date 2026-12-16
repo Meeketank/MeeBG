@@ -21,6 +21,13 @@ describe('refineAlpha', () => {
     expect(Math.abs(sum(s) - sum(a)) / sum(a)).toBeLessThan(0.03)
   })
 })
+describe('solidify', () => {
+  it('lifts see-through pixels and keeps empty ones empty', () => {
+    const a = Uint8ClampedArray.from([0, 5, 78, 140, 255])
+    const r = refineAlpha(a, 5, 1, 0, 0, 0.8)
+    expect(r[0]).toBe(0); expect(r[1]).toBe(0); expect(r[2]).toBeGreaterThan(120); expect(r[3]).toBe(255); expect(r[4]).toBe(255)
+  })
+})
 describe('blur', () => {
   it('keeps a flat field flat', () => {
     const f = new Float32Array(100).fill(0.5)

@@ -11,7 +11,7 @@ interface Item {
   orig: HTMLCanvasElement; mask: HTMLCanvasElement; cut: HTMLCanvasElement
   thumb: string; status: 'queued' | 'working' | 'done' | 'error'; err?: string
   bg: Bg; dx: number; dy: number; scale: number; rot: number; flip: boolean; shadow: number; aspect: string
-  shift: number; soft: number
+  shift: number; soft: number; solid: number
   undo: Uint8ClampedArray[]; redo: Uint8ClampedArray[]; base?: Uint8ClampedArray; palette?: string[]
 }
 
@@ -107,7 +107,7 @@ function setAlpha(c: HTMLCanvasElement, a: Uint8ClampedArray) {
   x.putImageData(img, 0, 0)
 }
 function rebuildCut(it: Item) {
-  const refined = refineAlpha(alphaOf(it.mask), it.w, it.h, it.shift, it.soft)
+  const refined = refineAlpha(alphaOf(it.mask), it.w, it.h, it.shift, it.soft, it.solid / 100)
   const tmp = newCanvas(it.w, it.h); setAlpha(tmp, refined)
   const c = it.cut.getContext('2d')!
   c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, it.w, it.h); c.drawImage(it.orig, 0, 0)
@@ -161,7 +161,7 @@ async function addFiles(files: Iterable<File | Blob>, nameFor?: string) {
       const it: Item = {
         id: nextId++, name: nameFor ?? ((f as File).name ?? '').replace(/\.[^.]+$/, '') ?? 'image', w, h, orig, mask: newCanvas(w, h), cut: newCanvas(w, h),
         thumb: t.toDataURL('image/jpeg', 0.7), status: 'queued', bg: { ...lastLook.bg }, aspect: lastLook.aspect, shadow: lastLook.shadow,
-        dx: 0, dy: 0, scale: 1, rot: 0, flip: false, shift: 0, soft: 0, undo: [], redo: [],
+        dx: 0, dy: 0, scale: 1, rot: 0, flip: false, shift: 0, soft: 0, solid: 0, undo: [], redo: [],
       }
       if (!it.name) it.name = 'image'
       items.push(it); if (!cur) select(it)
@@ -262,9 +262,11 @@ function syncPanel() {
   document.querySelectorAll<HTMLElement>('#aspect button').forEach((b) => b.classList.toggle('on', b.dataset.a === it.aspect))
   val('shift').value = String(it.shift); $('shiftv').textContent = String(it.shift)
   val('soft').value = String(it.soft); $('softv').textContent = String(it.soft)
+  val('solid').value = String(it.solid); $('solidv').textContent = it.solid ? it.solid + '%' : 'Off'
   $<HTMLButtonElement>('undo').disabled = !it.undo.length; $<HTMLButtonElement>('redo').disabled = !it.redo.length
   $('fmtnote').textContent = it.status === 'error' ? 'This image failed: ' + it.err : fmt === 'jpg' ? 'JPG has no transparency. A transparent background is saved as white.' : fmt === 'png' ? 'PNG keeps transparency.' : 'WebP keeps transparency and is smaller.'
   $('qualv').textContent = val('qual').value + '%'
+  document.querySelectorAll<HTMLElement>('#bpre button').forEach((b) => b.classList.toggle('on', b.dataset.s === val('bsize').value))
   $('bsizev').textContent = val('bsize').value; $('bhardv').textContent = val('bhard').value + '%'; $('tolv').textContent = val('tol').value
   paintSwatches()
 }
@@ -304,16 +306,17 @@ function build() {
     const img = await createImageBitmap(f, { imageOrientation: 'from-image' })
     touch((it) => { it.bg.kind = 'image'; it.bg.img = img; it.bg.imgName = f.name }); (e.target as HTMLInputElement).value = ''
   }
-  const edge = (k: 'shift' | 'soft') => {
+  const edge = (k: 'shift' | 'soft' | 'solid') => {
     let t = 0
     val(k).oninput = () => { if (!cur) return; cur[k] = +val(k).value; syncPanel(); clearTimeout(t); t = window.setTimeout(() => { if (cur) { rebuildCut(cur); draw() } }, 120) }
   }
-  edge('shift'); edge('soft')
+  edge('shift'); edge('soft'); edge('solid')
   for (const id of ['bsize', 'bhard', 'qual', 'tol']) val(id).oninput = syncPanel
+  document.querySelectorAll<HTMLElement>('#bpre button').forEach((b) => (b.onclick = () => { val('bsize').value = b.dataset.s!; syncPanel() }))
   document.querySelectorAll<HTMLElement>('[data-pick]').forEach((b) => (b.onclick = () => setTool(b.dataset.pick as Tool)))
   document.querySelectorAll<HTMLElement>('#mode button').forEach((b) => (b.onclick = () => setMode(b.dataset.m as 'erase' | 'restore')))
-  $('resetmask').onclick = () => { if (!cur?.base) return; setAlpha(cur.mask, cur.base); cur.shift = cur.soft = 0; cur.undo = []; cur.redo = []; rebuildCut(cur); syncPanel(); draw() }
-  $('redo-cut').onclick = () => { if (cur) { cur.status = 'queued'; cur.shift = cur.soft = 0; renderQueue(); pump() } }
+  $('resetmask').onclick = () => { if (!cur?.base) return; setAlpha(cur.mask, cur.base); cur.shift = cur.soft = cur.solid = 0; cur.undo = []; cur.redo = []; rebuildCut(cur); syncPanel(); draw() }
+  $('redo-cut').onclick = () => { if (cur) { cur.status = 'queued'; cur.shift = cur.soft = cur.solid = 0; renderQueue(); pump() } }
   document.querySelectorAll<HTMLElement>('#tabs button').forEach((b) => (b.onclick = () => tab(b.dataset.tab!)))
   document.querySelectorAll<HTMLElement>('#fmt button').forEach((b) => (b.onclick = () => {
     fmt = b.dataset.f as typeof fmt; document.querySelectorAll<HTMLElement>('#fmt button').forEach((x) => x.classList.toggle('on', x === b)); syncPanel()
@@ -368,7 +371,7 @@ function view() {
 // ---------- brush, wand, lasso, move ----------
 let tmpBrush: HTMLCanvasElement | null = null
 function stamp(it: Item, x: number, y: number) {
-  const size = +val('bsize').value * (it.w / 1000), r = Math.max(2, size / 2), hard = +val('bhard').value / 100
+  const size = +val('bsize').value * (it.w / 1000), r = Math.max(1, size / 2), hard = +val('bhard').value / 100
   const grad = (c: CanvasRenderingContext2D, cx: number, cy: number) => {
     const g = c.createRadialGradient(cx, cy, r * hard, cx, cy, r); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)')
     c.fillStyle = g; c.beginPath(); c.arc(cx, cy, r, 0, 7); c.fill()
@@ -422,7 +425,7 @@ function pointerSetup() {
       const r = cv.getBoundingClientRect()
       cur.dx += (e.clientX - last.x) / r.width; cur.dy += (e.clientY - last.y) / r.height; last = { x: e.clientX, y: e.clientY }; draw()
     } else if (painting && last && tool === 'brush') {
-      const p = toImg(e), step = Math.max(1, +val('bsize').value * (cur.w / 1000) * 0.12)
+      const p = toImg(e), step = Math.max(0.5, +val('bsize').value * (cur.w / 1000) * 0.12)
       const n = Math.max(1, Math.ceil(Math.hypot(p.x - last.x, p.y - last.y) / step))
       for (let i = 1; i <= n; i++) stamp(cur, last.x + ((p.x - last.x) * i) / n, last.y + ((p.y - last.y) * i) / n)
       last = p; draw()
@@ -431,7 +434,7 @@ function pointerSetup() {
   const up = (e: PointerEvent) => {
     pts.delete(e.pointerId)
     if (tool === 'move') { cv.style.cursor = 'grab'; last = pts.size === 1 ? { ...[...pts.values()][0] } : null }
-    if (painting) { painting = false; if (cur && (cur.shift || cur.soft)) rebuildCut(cur); draw(); syncPanel() }
+    if (painting) { painting = false; if (cur && (cur.shift || cur.soft || cur.solid)) rebuildCut(cur); draw(); syncPanel() }
     if (drawingLasso && cur) {
       drawingLasso = false
       if (lasso.length > 2) {

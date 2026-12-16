@@ -117,8 +117,9 @@
     </div>
     <div class="opts" id="opts">
       <div class="chips" id="mode" data-for="brush magic lasso"><button data-m="erase" class="on">Remove</button><button data-m="restore">Restore</button></div>
-      <label class="row mini" data-for="brush"><span>Size</span><input type="range" id="bsize" min="5" max="300" value="60"><output id="bsizev"></output></label>
-      <label class="row mini" data-for="brush"><span>Hardness</span><input type="range" id="bhard" min="0" max="100" value="60"><output id="bhardv"></output></label>
+      <div class="chips" id="bpre" data-for="brush"><button data-s="8">Fine</button><button data-s="22" class="on">Small</button><button data-s="60">Medium</button><button data-s="140">Large</button></div>
+      <label class="row mini" data-for="brush"><span>Size</span><input type="range" id="bsize" min="2" max="300" value="22"><output id="bsizev"></output></label>
+      <label class="row mini" data-for="brush"><span>Hardness</span><input type="range" id="bhard" min="0" max="100" value="70"><output id="bhardv"></output></label>
       <label class="row mini" data-for="magic"><span>Tolerance</span><input type="range" id="tol" min="2" max="60" value="18"><output id="tolv"></output></label>
       <label class="row mini chk" data-for="magic"><input type="checkbox" id="contig" checked><span>Only touching area</span></label>
       <span class="hintline" id="hintline"></span>
@@ -162,7 +163,8 @@
       <h3>Edge</h3>
       <label class="row">Grow or shrink <input type="range" id="shift" min="-10" max="10" step="1"><output id="shiftv"></output></label>
       <label class="row">Softness <input type="range" id="soft" min="0" max="10" step="1"><output id="softv"></output></label>
-      <p class="note">Shrink removes a leftover halo of the old background. Softness blends the edge.</p>
+      <label class="row">Fill see-through <input type="range" id="solid" min="0" max="100" step="5"><output id="solidv"></output></label>
+      <p class="note">Fill see-through makes thin or leafy parts solid when the cutout looks ghostly. Shrink removes a leftover halo of the old background. Softness blends the edge.</p>
       <h3>Remove or restore parts</h3>
       <p class="note">Use the Brush, Magic or Lasso tool above the photo. Magic removes the area you click that matches its colour. Lasso removes what you draw around. Switch to Restore to bring a part back.</p>
       <div class="btnrow"><button class="btn" data-pick="brush">Brush</button><button class="btn" data-pick="magic">Magic</button><button class="btn" data-pick="lasso">Lasso</button></div>
