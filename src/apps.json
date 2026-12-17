@@ -1,0 +1,39 @@
+[
+ {
+  "name": "MeeBI",
+  "url": "https://meebi.meeket.in",
+  "blurb": "Spreadsheets and analytics",
+  "live": true
+ },
+ {
+  "name": "MeeForms",
+  "url": "https://meeforms.meeket.in",
+  "blurb": "Forms, quizzes and surveys",
+  "live": true
+ },
+ {
+  "name": "MeeSite",
+  "url": "https://meesite.meeket.in",
+  "blurb": "Website builder",
+  "live": true
+ },
+ {
+  "name": "MeeVE",
+  "url": "https://meeve.meeket.in",
+  "blurb": "Free video editor",
+  "live": false
+ },
+ {
+  "name": "MeePDF",
+  "url": "https://meepdf.meeket.in",
+  "blurb": "PDF tools",
+  "live": false
+ },
+ {
+  "name": "MeeBG",
+  "url": "https://meebg.meeket.in",
+  "blurb": "Background remover",
+  "live": false,
+  "current": true
+ }
+]

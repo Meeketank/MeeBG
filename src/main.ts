@@ -34,6 +34,13 @@ let tool: Tool = 'move', mode: 'erase' | 'restore' = 'erase'
 let showOrig = false, nextId = 1, fmt: 'png' | 'jpg' | 'webp' = 'png', ctarget: CT = 'color'
 let lasso: { x: number; y: number }[] = []
 let lastLook: Pick<Item, 'bg' | 'aspect' | 'shadow'> = { bg: { kind: 'none', color: '#2563eb', c1: '#1e3a8a', c2: '#38bdf8', angle: 135, blur: 14 }, aspect: 'orig', shadow: 0 }
+// ?preset=... comes from the guide pages: it only sets the starting look, everything stays editable
+const PRESETS: Record<string, Partial<Pick<Item, 'aspect' | 'shadow'>> & { bg?: Partial<Bg> }> = {
+  transparent: {}, passport: { aspect: '7:9', bg: { kind: 'color', color: '#ffffff' } }, product: { aspect: '1:1', shadow: 35, bg: { kind: 'color', color: '#ffffff' } },
+  color: { bg: { kind: 'color', color: '#2563eb' } }, profile: { aspect: '1:1', bg: { kind: 'gradient', c1: '#cbd5e1', c2: '#e2e8f0', angle: 160 } },
+  blur: { bg: { kind: 'blur', blur: 18 } }, gradient: { bg: { kind: 'gradient' } },
+}
+{ const pr = PRESETS[new URLSearchParams(location.search).get('preset') ?? '']; if (pr) lastLook = { bg: { ...lastLook.bg, ...pr.bg }, aspect: pr.aspect ?? lastLook.aspect, shadow: pr.shadow ?? lastLook.shadow } }
 let pins: string[] = JSON.parse(localStorage.getItem('meebg-pins') ?? '[]')
 
 const cv = $<HTMLCanvasElement>('cv'), ctx = cv.getContext('2d')!
@@ -385,7 +392,7 @@ function build() {
   const pickFiles = () => val('file').click()
   $('add').onclick = pickFiles; $('heroPick').onclick = pickFiles
   val('file').onchange = (e) => { const t = e.target as HTMLInputElement; addFiles(Array.from(t.files ?? [])); t.value = '' }
-  $('heroSample').onclick = async () => { const r = await fetch('/demo/sample.jpg'); addFiles([await r.blob()], 'sample') }
+  $('heroSample').onclick = async () => { const r = await fetch('/demo/sample.webp'); addFiles([await r.blob()], 'sample') }
   $('theme').onclick = () => theme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light')
   if ('gpu' in navigator) $('maxopt').hidden = false // needs WebGPU
   theme((localStorage.getItem('meebg-theme') ?? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')) as 'light' | 'dark')

@@ -2,8 +2,8 @@
   "name": "meebg",
   "version": "1.0.0",
   "scripts": {
-    "predev": "node scripts/assets.mjs",
-    "prebuild": "node scripts/assets.mjs",
+    "predev": "node scripts/assets.mjs && node scripts/seo.mjs",
+    "prebuild": "node scripts/assets.mjs && node scripts/seo.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/postbuild.mjs",
     "preview": "vite preview",

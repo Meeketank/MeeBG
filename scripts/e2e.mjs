@@ -88,5 +88,19 @@ await run({ width: 390, height: 844 }, async (p) => {
   check('no horizontal overflow on phone', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
 })
 await run({ width: 390, height: 844 }, async (p) => { await p.evaluate(() => scrollTo(0, 99999)); await p.waitForTimeout(1000); await p.screenshot({ path: 'shots/p3-footer.png' }) })
+await run({ width: 1100, height: 800 }, async (p) => {
+  const slugs = (await p.evaluate(() => [...document.querySelectorAll('.uc')].map((a) => a.getAttribute('href').slice(1))))
+  check('home links to the use-case pages', slugs.length >= 8, slugs.length)
+  const sm = await (await p.request.get('http://localhost:4173/sitemap.xml')).text(); check('sitemap served', sm.includes('<urlset') && slugs.every((s) => sm.includes('/' + s + '<')))
+  check('robots blocks model files', (await (await p.request.get('http://localhost:4173/robots.txt')).text()).includes('Disallow: /imgly/'))
+  const bad = []
+  for (const s of slugs) { const r = await p.request.get(`http://localhost:4173/${s}.html`); const t = await r.text(); if (r.status() !== 200 || !t.includes('<h1>') || !t.includes('application/ld+json')) bad.push(s) }
+  check('every guide page loads with h1 and structured data', bad.length === 0, bad.join(','))
+  await p.goto('http://localhost:4173/passport-photo-background.html'); await p.screenshot({ path: 'shots/s1-guide.png' })
+  await p.click('a.cta:not(.sm)'); await p.waitForURL(/preset=passport/)
+  await p.setInputFiles('#file', 'samples/flowerpot.jpg'); await ready(p, 1)
+  check('passport preset applies shape and white background', await p.evaluate(() => { const i = window.__meebg.cur; return i.aspect === '7:9' && i.bg.color === '#ffffff' && i.bg.kind === 'color' }))
+  await p.waitForTimeout(500); await p.screenshot({ path: 'shots/s2-passport-preset.png' })
+})
 console.log('console errors:', errs.length ? errs : 'none'); console.log(fails ? `${fails} FAILED` : 'ALL PASSED')
 await b.close(); srv.kill(); process.exit(fails || errs.length ? 1 : 0)

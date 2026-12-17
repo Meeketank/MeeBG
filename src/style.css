@@ -153,3 +153,4 @@ body[data-view=home] #homeView{animation:fade .35s ease both}
 .tools button,.chips button,.sw button,.thumb{transition:background .15s,border-color .15s,transform .12s,color .15s}
 .sw button:hover{transform:scale(1.15)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}}
+.ucs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px}.uc{display:block;background:var(--bg3);border:1px solid var(--line);border-radius:14px;padding:14px 16px;text-decoration:none;color:var(--tx);transition:transform .2s,border-color .2s}.uc:hover{transform:translateY(-3px);border-color:var(--acc)}[data-theme=light] .uc{background:#fff}.uc b{display:block;margin-bottom:2px}.uc span{color:var(--mut);font-size:13.5px}@media(max-width:900px){.ucs{grid-template-columns:1fr 1fr}}@media(max-width:560px){.ucs{grid-template-columns:1fr}}
