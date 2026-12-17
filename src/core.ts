@@ -201,6 +201,12 @@ export function matte(rgba: Uint8ClampedArray, alpha: Uint8ClampedArray, w: numb
     if (Math.abs(af[i] - A0[i]) > 0.1) changed++
     out[i] = Math.round(af[i] * 255)
   }
+  // solid interior: faded patches surrounded by object (pot wall, leaf mass) become opaque; real gaps (low local density) stay open
+  const dens = blur(af, w, h, Math.max(3, Math.round(Math.max(w, h) / 70)))
+  for (let i = 0; i < n; i++) {
+    if (af[i] < 0.98 && af[i] > 0.12) af[i] = Math.max(af[i], smooth(0.62, 0.86, dens[i]) * Math.min(1, af[i] * 3))
+    out[i] = Math.round(af[i] * 255)
+  }
   for (let i = 0; i < n; i++) {
     const a = af[i]
     for (let k = 0; k < 3; k++) {

@@ -215,7 +215,7 @@ async function addFiles(files: Iterable<File | Blob>, nameFor?: string) {
       const it: Item = {
         id: nextId++, name: nameFor ?? ((f as File).name ?? '').replace(/\.[^.]+$/, '') ?? 'image', w, h, orig, fg: orig, detail: 85, mask: newCanvas(w, h), cut: newCanvas(w, h),
         thumb: t.toDataURL('image/jpeg', 0.7), status: 'queued', bg: { ...lastLook.bg }, aspect: lastLook.aspect, shadow: lastLook.shadow,
-        dx: 0, dy: 0, scale: 1, rot: 0, flip: false, shift: 0, soft: 0, solid: 0, undo: [], redo: [],
+        dx: 0, dy: 0, scale: 1, rot: 0, flip: false, shift: 0, soft: 0, solid: 45, undo: [], redo: [],
       }
       if (!it.name) it.name = 'image'
       items.push(it); if (!cur) select(it)
@@ -376,8 +376,8 @@ function build() {
   document.querySelectorAll<HTMLElement>('#bpre button').forEach((b) => (b.onclick = () => { val('bsize').value = b.dataset.s!; syncPanel() }))
   document.querySelectorAll<HTMLElement>('[data-pick]').forEach((b) => (b.onclick = () => setTool(b.dataset.pick as Tool)))
   document.querySelectorAll<HTMLElement>('#mode button').forEach((b) => (b.onclick = () => setMode(b.dataset.m as 'erase' | 'restore')))
-  $('resetmask').onclick = () => { if (!cur?.base) return; setAlpha(cur.mask, cur.base); cur.shift = cur.soft = cur.solid = 0; cur.undo = []; cur.redo = []; rebuildCut(cur); syncPanel(); draw() }
-  $('redo-cut').onclick = () => { if (cur) { cur.status = 'queued'; cur.shift = cur.soft = cur.solid = 0; renderQueue(); pump() } }
+  $('resetmask').onclick = () => { if (!cur?.base) return; setAlpha(cur.mask, cur.base); cur.shift = cur.soft = 0; cur.solid = 45; cur.undo = []; cur.redo = []; rebuildCut(cur); syncPanel(); draw() }
+  $('redo-cut').onclick = () => { if (cur) { cur.status = 'queued'; cur.shift = cur.soft = 0; cur.solid = 45; renderQueue(); pump() } }
   document.querySelectorAll<HTMLElement>('#tabs button').forEach((b) => (b.onclick = () => tab(b.dataset.tab!)))
   document.querySelectorAll<HTMLElement>('#fmt button').forEach((b) => (b.onclick = () => {
     fmt = b.dataset.f as typeof fmt; document.querySelectorAll<HTMLElement>('#fmt button').forEach((x) => x.classList.toggle('on', x === b)); syncPanel()
