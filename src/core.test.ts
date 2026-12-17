@@ -113,3 +113,15 @@ describe('matte', () => {
     expect(r.fg[i * 4]).toBeGreaterThan(r.fg[i * 4 + 2])
   })
 })
+
+describe('matte stray pieces', () => {
+  it('drops a thin line away from the subject and firms a faint interior', () => {
+    const w = 120, h = 120, rgba = new Uint8ClampedArray(w * h * 4).fill(128), a = new Uint8ClampedArray(w * h)
+    for (let y = 30; y < 90; y++) for (let x = 40; x < 80; x++) a[y * w + x] = 255
+    for (let y = 50; y < 70; y++) for (let x = 50; x < 70; x++) a[y * w + x] = 60 // faint patch inside
+    for (let x = 0; x < w; x++) a[10 * w + x] = 255 // thin rail
+    const r = matte(rgba, a, w, h, 1)
+    expect(r.alpha[10 * w + 5]).toBe(0)
+    expect(r.alpha[60 * w + 60]).toBeGreaterThan(200)
+  })
+})

@@ -176,14 +176,42 @@ export function matte(rgba: Uint8ClampedArray, alpha: Uint8ClampedArray, w: numb
   for (let i = 0; i < n; i++) if (A0[i] > 0.03) { any = true; break }
   if (!any || detail <= 0) { fg.set(rgba); for (let i = 3; i < fg.length; i += 4) fg[i] = 255; out.set(alpha); return { alpha: out, fg, changed: 0 } }
 
+  // 1) drop stray pieces: thin lines (rails, frames) and specks not part of the main subject
+  const ro = Math.max(2, Math.round(Math.max(w, h) / 380))
+  const bin = (a: Float32Array, t: number) => Float32Array.from(a, (v) => (v > t ? 1 : 0))
+  const erode = (a: Float32Array, r: number) => blur(a, w, h, r).map((v) => (v > 0.995 ? 1 : 0))
+  const dilate = (a: Float32Array, r: number) => blur(a, w, h, r).map((v) => (v > 0.005 ? 1 : 0))
+  const op = dilate(erode(bin(A0, 0.12), ro), ro)
+  const lab = new Int32Array(n), sizes: number[] = [0], q = new Int32Array(n)
+  for (let s0 = 0; s0 < n; s0++) {
+    if (!op[s0] || lab[s0]) continue
+    const id = sizes.length; let qa = 0, qb = 0; q[qb++] = s0; lab[s0] = id
+    while (qa < qb) {
+      const p0 = q[qa++], x = p0 % w
+      for (const p1 of [x > 0 ? p0 - 1 : -1, x < w - 1 ? p0 + 1 : -1, p0 - w, p0 + w]) if (p1 >= 0 && p1 < n && op[p1] && !lab[p1]) { lab[p1] = id; q[qb++] = p1 }
+    }
+    sizes.push(qb)
+  }
+  const big = Math.max(...sizes)
+  if (big > 0) {
+    const keep = new Float32Array(n)
+    for (let i = 0; i < n; i++) if (lab[i] && sizes[lab[i]] >= big * 0.04) keep[i] = 1
+    const near0 = dilate(keep, ro + Math.max(4, Math.round(Math.max(w, h) / 200))) // hair and fuzz close to the subject survive
+    for (let i = 0; i < n; i++) if (!near0[i]) A0[i] = 0
+    // 2) firm the inside: see-through patches well inside the subject (dark shirt on dark wall) become solid
+    const inner = erode(bin(A0, 0.12), Math.max(3, Math.round(Math.max(w, h) / 120)))
+    for (let i = 0; i < n; i++) if (inner[i] && A0[i] < 0.97) A0[i] = Math.max(A0[i], smooth(0, 0.35, A0[i]))
+  }
+
   const wF = A0.map((v) => (v > 0.92 ? 1 : 0)), wB = A0.map((v) => (v < 0.08 ? 1 : 0))
   const r1 = bw * 2 + 1, r2 = bw * 12
   const Fh = [R, G, B].map((c) => localColour(c, wF, w, h, r1, r2)), Bh = [R, G, B].map((c) => localColour(c, wB, w, h, r1, r2))
   const near = blur(A0, w, h, bw)
+  const band = blur(Float32Array.from(A0, (v) => (v > 0.5 ? 1 : 0)), w, h, bw * 4)
   const a1 = new Float32Array(n), unknown = new Uint8Array(n)
   for (let i = 0; i < n; i++) {
     const a = A0[i]
-    const u = (near[i] > 0.03 && near[i] < 0.97) || (a > 0.03 && a < 0.97)
+    const u = band[i] > 0.02 && band[i] < 0.98 && ((near[i] > 0.03 && near[i] < 0.97) || (a > 0.03 && a < 0.97))
     if (!u) { a1[i] = a < 0.5 ? 0 : 1; continue }
     unknown[i] = 1
     const dr = Fh[0][i] - Bh[0][i], dg = Fh[1][i] - Bh[1][i], db = Fh[2][i] - Bh[2][i], d2 = dr * dr + dg * dg + db * db
