@@ -19,9 +19,9 @@
  },
  {
   "name": "MeeVE",
-  "url": "https://meeve.meeket.in",
+  "url": "https://meevi.meeket.in",
   "blurb": "Free video editor",
-  "live": false
+  "live": true
  },
  {
   "name": "MeePDF",
