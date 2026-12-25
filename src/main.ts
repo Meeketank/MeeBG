@@ -19,7 +19,24 @@ interface Item {
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const val = (id: string) => $<HTMLInputElement>(id)
-const MAX_SIDE = 3200
+const touchy = matchMedia('(pointer: coarse)').matches
+const iOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+// phones have a hard cap on total canvas memory (iOS about 384 MB), so they work on smaller copies
+const MAX_SIDE = touchy ? 2200 : 3200
+function toast(msg: string) {
+  const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg
+  document.body.append(t); setTimeout(() => t.classList.add('out'), 5200); setTimeout(() => t.remove(), 5800)
+}
+/** Decode a picture, with fallbacks for browsers that reject the options object or the format. */
+async function decode(f: Blob): Promise<ImageBitmap> {
+  try { return await createImageBitmap(f, { imageOrientation: 'from-image' }) } catch { /* older Safari */ }
+  try { return await createImageBitmap(f) } catch { /* fall through to an <img> */ }
+  const url = URL.createObjectURL(f)
+  try {
+    const im = new Image(); im.src = url; await im.decode()
+    return await createImageBitmap(im)
+  } finally { URL.revokeObjectURL(url) }
+}
 const GROUPS: [string, string[]][] = [
   ['Neutrals', ['#ffffff', '#f1f5f9', '#e2e8f0', '#94a3b8', '#475569', '#1e293b', '#0f172a', '#000000']],
   ['Soft', ['#dbeafe', '#cffafe', '#d1fae5', '#fef3c7', '#fde2e2', '#fce7f3', '#ede9fe', '#ffedd5']],
@@ -205,12 +222,13 @@ async function pump() {
 
 // ---------- items ----------
 async function addFiles(files: Iterable<File | Blob>, nameFor?: string) {
+  let bad = 0
   for (const f of files) {
-    if (!f.type.startsWith('image/')) continue
+    if (!f.type.startsWith('image/') && !/\.(heic|heif|jpe?g|png|webp|avif|gif|bmp)$/i.test((f as File).name ?? '')) { bad++; continue }
     try {
-      const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' })
+      const bmp = await decode(f)
       const [w, h] = fitMax(bmp.width, bmp.height, MAX_SIDE)
-      const orig = newCanvas(w, h), oc = orig.getContext('2d')!; oc.imageSmoothingQuality = 'high'; oc.drawImage(bmp, 0, 0, w, h)
+      const orig = newCanvas(w, h), oc = orig.getContext('2d')!; oc.imageSmoothingQuality = 'high'; oc.drawImage(bmp, 0, 0, w, h); bmp.close()
       const [tw, th] = fitMax(w, h, 160), t = newCanvas(tw, th); t.getContext('2d')!.drawImage(orig, 0, 0, tw, th)
       const it: Item = {
         id: nextId++, name: nameFor ?? ((f as File).name ?? '').replace(/\.[^.]+$/, '') ?? 'image', w, h, orig, fg: orig, detail: 85, mask: newCanvas(w, h), cut: newCanvas(w, h),
@@ -219,8 +237,9 @@ async function addFiles(files: Iterable<File | Blob>, nameFor?: string) {
       }
       if (!it.name) it.name = 'image'
       items.push(it); if (!cur) select(it)
-    } catch { /* unreadable image: skip it */ }
+    } catch { bad++ }
   }
+  if (bad) toast(bad === 1 ? 'That file could not be opened. Use a JPG, PNG or WebP picture (HEIC may need converting first).' : `${bad} files could not be opened. Use JPG, PNG or WebP pictures.`)
   if (items.length) go('app')
   renderQueue(); pump()
 }
@@ -335,6 +354,7 @@ function setTool(t: Tool) {
   document.querySelectorAll<HTMLElement>('#tools [data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === t))
   document.querySelectorAll<HTMLElement>('#opts [data-for]').forEach((e) => (e.hidden = !e.dataset.for!.split(' ').includes(t)))
   $('hintline').textContent = HINTS[t] + (editing() ? ' This view shows the whole photo.' : '')
+  $('opts').classList.toggle('empty', ![...document.querySelectorAll('#opts > *:not(.hintline)')].some((e) => !(e as HTMLElement).hidden))
   cv.style.cursor = t === 'move' ? 'grab' : t === 'pan' ? 'default' : t === 'pick' ? 'crosshair' : t === 'lasso' || t === 'magic' ? 'crosshair' : 'none'
   cv.style.touchAction = t === 'pan' ? 'auto' : 'none'; $('cursor').style.display = 'none'; lasso = []; redraw()
 }
@@ -358,7 +378,8 @@ function build() {
   $('pickbg').onclick = () => $('bgfile').click()
   val('bgfile').onchange = async (e) => {
     const f = (e.target as HTMLInputElement).files?.[0]; if (!f) return
-    const img = await createImageBitmap(f, { imageOrientation: 'from-image' })
+    let img: ImageBitmap
+    try { img = await decode(f) } catch { toast('That background picture could not be opened.'); (e.target as HTMLInputElement).value = ''; return }
     touch((it) => { it.bg.kind = 'image'; it.bg.img = img; it.bg.imgName = f.name }); (e.target as HTMLInputElement).value = ''
   }
     val('detail').onchange = async () => {
@@ -376,6 +397,7 @@ function build() {
   document.querySelectorAll<HTMLElement>('#bpre button').forEach((b) => (b.onclick = () => { val('bsize').value = b.dataset.s!; syncPanel() }))
   document.querySelectorAll<HTMLElement>('[data-pick]').forEach((b) => (b.onclick = () => setTool(b.dataset.pick as Tool)))
   document.querySelectorAll<HTMLElement>('#mode button').forEach((b) => (b.onclick = () => setMode(b.dataset.m as 'erase' | 'restore')))
+  for (const id of ['model', 'model2']) val(id).onchange = () => { val('model').value = val('model2').value = val(id).value }
   $('resetmask').onclick = () => { if (!cur?.base) return; setAlpha(cur.mask, cur.base); cur.shift = cur.soft = 0; cur.solid = 45; cur.undo = []; cur.redo = []; rebuildCut(cur); syncPanel(); draw() }
   $('redo-cut').onclick = () => { if (cur) { cur.status = 'queued'; cur.shift = cur.soft = 0; cur.solid = 45; renderQueue(); pump() } }
   document.querySelectorAll<HTMLElement>('#tabs button').forEach((b) => (b.onclick = () => tab(b.dataset.tab!)))
@@ -387,14 +409,14 @@ function build() {
   const o = $('orig'), set = (v: boolean) => { showOrig = v; draw() }
   o.onpointerdown = () => set(true); o.onpointerup = o.onpointerleave = o.onpointercancel = () => set(false)
   val('zoom').oninput = redraw
-  $('dl').onclick = () => cur && download(cur)
+  $('dl').onclick = () => cur && download(cur, true)
   $('dlall').onclick = async () => { for (const it of items) if (it.status === 'done') { await download(it); await new Promise((r) => setTimeout(r, 400)) } }
   const pickFiles = () => val('file').click()
   $('add').onclick = pickFiles; $('heroPick').onclick = pickFiles
   val('file').onchange = (e) => { const t = e.target as HTMLInputElement; addFiles(Array.from(t.files ?? [])); t.value = '' }
   $('heroSample').onclick = async () => { const r = await fetch('/demo/sample.webp'); addFiles([await r.blob()], 'sample') }
   $('theme').onclick = () => theme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light')
-  if ('gpu' in navigator) $('maxopt').hidden = false // needs WebGPU
+  if ('gpu' in navigator && !touchy) $('maxopt').hidden = false // needs WebGPU and a lot of memory, so not offered on phones
   theme((localStorage.getItem('meebg-theme') ?? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')) as 'light' | 'dark')
   addEventListener('resize', redraw)
   let depth = 0; const veil = $('veil')
@@ -511,16 +533,24 @@ function pointerSetup() {
 }
 
 // ---------- export ----------
-async function download(it: Item) {
+async function download(it: Item, share = false) {
   const long = +val('maxside').value || Math.max(it.w, it.h)
   const [w, h] = outSize(it.w, it.h, it.aspect, Math.min(long, Math.max(it.w, it.h) * (it.aspect === 'orig' ? 1 : 1)))
   const c = newCanvas(w, h), x = c.getContext('2d')!
   if (fmt === 'jpg') { x.fillStyle = '#fff'; x.fillRect(0, 0, w, h) }
   render(x, w, h, it)
   const type = fmt === 'jpg' ? 'image/jpeg' : fmt === 'webp' ? 'image/webp' : 'image/png'
-  const blob: Blob = await new Promise((r) => c.toBlob((b) => r(b!), type, +val('qual').value / 100))
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${it.name}-meebg.${fmt}`
-  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+  const blob: Blob | null = await new Promise((r) => c.toBlob((b) => r(b), type, +val('qual').value / 100))
+  c.width = c.height = 0
+  if (!blob) { toast('The picture is too large for this device to save. Pick a smaller "Longest side" on the Download tab.'); return }
+  const ext = blob.type === 'image/jpeg' ? 'jpg' : blob.type === 'image/webp' ? 'webp' : 'png' // Safari cannot write WebP and hands back PNG
+  if (ext !== fmt) toast(`This browser cannot save ${fmt.toUpperCase()}, so the file is a ${ext.toUpperCase()}.`)
+  const file = new File([blob], `${it.name}-meebg.${ext}`, { type: blob.type })
+  if (share && iOS && navigator.canShare?.({ files: [file] })) { // iPhone: the share sheet has "Save Image"
+    try { await navigator.share({ files: [file] }); return } catch (e) { if ((e as Error).name === 'AbortError') return }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000)
 }
 
 build(); pointerSetup(); setTool('move'); setMode('erase'); view()

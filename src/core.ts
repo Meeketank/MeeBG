@@ -167,6 +167,25 @@ export interface Matte { alpha: Uint8ClampedArray; fg: Uint8ClampedArray /* RGBA
  * 3. solve the compositing equation for alpha where the two colours differ enough. 4. guided filter along photo edges.
  * 5. blur-fusion foreground colour so old background does not tint the edge.
  */
+/** Connected pieces (4-neighbour) of a mask: label per pixel, pixel count and bounding box [x0,y0,x1,y1] per label (index 0 unused). */
+export function components(mask: ArrayLike<number>, w: number, h: number) {
+  const n = w * h, lab = new Int32Array(n), sizes: number[] = [0], box: number[][] = [[0, 0, 0, 0]], q = new Int32Array(n)
+  for (let s0 = 0; s0 < n; s0++) {
+    if (!mask[s0] || lab[s0]) continue
+    const id = sizes.length; let qa = 0, qb = 0, x0 = w, y0 = h, x1 = 0, y1 = 0; q[qb++] = s0; lab[s0] = id
+    while (qa < qb) {
+      const p = q[qa++], x = p % w, y = (p - x) / w
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y
+      if (x > 0 && mask[p - 1] && !lab[p - 1]) { lab[p - 1] = id; q[qb++] = p - 1 }
+      if (x < w - 1 && mask[p + 1] && !lab[p + 1]) { lab[p + 1] = id; q[qb++] = p + 1 }
+      if (y > 0 && mask[p - w] && !lab[p - w]) { lab[p - w] = id; q[qb++] = p - w }
+      if (y < h - 1 && mask[p + w] && !lab[p + w]) { lab[p + w] = id; q[qb++] = p + w }
+    }
+    sizes.push(qb); box.push([x0, y0, x1, y1])
+  }
+  return { lab, sizes, box }
+}
+
 export function matte(rgba: Uint8ClampedArray, alpha: Uint8ClampedArray, w: number, h: number, detail = 1): Matte {
   const n = w * h, bw = Math.max(2, Math.round(Math.max(w, h) / 180))
   const R = new Float32Array(n), G = new Float32Array(n), B = new Float32Array(n), A0 = new Float32Array(n)
@@ -182,16 +201,26 @@ export function matte(rgba: Uint8ClampedArray, alpha: Uint8ClampedArray, w: numb
   const erode = (a: Float32Array, r: number) => blur(a, w, h, r).map((v) => (v > 0.995 ? 1 : 0))
   const dilate = (a: Float32Array, r: number) => blur(a, w, h, r).map((v) => (v > 0.005 ? 1 : 0))
   const op = dilate(erode(bin(A0, 0.12), ro), ro)
-  const lab = new Int32Array(n), sizes: number[] = [0], q = new Int32Array(n)
-  for (let s0 = 0; s0 < n; s0++) {
-    if (!op[s0] || lab[s0]) continue
-    const id = sizes.length; let qa = 0, qb = 0; q[qb++] = s0; lab[s0] = id
-    while (qa < qb) {
-      const p0 = q[qa++], x = p0 % w
-      for (const p1 of [x > 0 ? p0 - 1 : -1, x < w - 1 ? p0 + 1 : -1, p0 - w, p0 + w]) if (p1 >= 0 && p1 < n && op[p1] && !lab[p1]) { lab[p1] = id; q[qb++] = p1 }
-    }
-    sizes.push(qb)
+  const { lab, sizes } = components(op, w, h)
+  // straight bars (rails, frame edges, horizon lines) beside or sticking out of the subject: long level or upright runs of faint pixels outside the solid shape
+  const S = Math.max(w, h), nearOp = dilate(op, 3), thin = new Uint8Array(n), runs = new Float32Array(n), minRun = Math.round(S * 0.035)
+  for (let i = 0; i < n; i++) thin[i] = A0[i] > 0.04 && !nearOp[i] ? 1 : 0
+  for (let y = 0; y < h; y++) for (let x = 0, x0 = 0; x <= w; x++) {
+    if (x < w && thin[y * w + x]) continue
+    if (x - x0 >= minRun) for (let k = x0; k < x; k++) runs[y * w + k] = 1
+    x0 = x + 1
   }
+  for (let x = 0; x < w; x++) for (let y = 0, y0 = 0; y <= h; y++) {
+    if (y < h && thin[y * w + x]) continue
+    if (y - y0 >= minRun) for (let k = y0; k < y; k++) runs[k * w + x] = 1
+    y0 = y + 1
+  }
+  // a rail that passes behind the subject: join long pieces on the same line when the gap is small
+  const gap = Math.round(S * 0.15), bridged = Float32Array.from(runs)
+  for (let y = 0; y < h; y++) for (let x = 0, last = -1; x < w; x++) if (runs[y * w + x]) { if (last >= 0 && x - last > 1 && x - last <= gap) for (let k = last + 1; k < x; k++) bridged[y * w + k] = 1; last = x }
+  for (let x = 0; x < w; x++) for (let y = 0, last = -1; y < h; y++) if (runs[y * w + x]) { if (last >= 0 && y - last > 1 && y - last <= gap) for (let k = last + 1; k < y; k++) bridged[k * w + x] = 1; last = y }
+  const barNear = dilate(bridged, 2)
+  for (let i = 0; i < n; i++) if (barNear[i] && A0[i] > 0 && !op[i]) A0[i] = 0
   const big = Math.max(...sizes)
   if (big > 0) {
     const keep = new Float32Array(n)
@@ -222,10 +251,11 @@ export function matte(rgba: Uint8ClampedArray, alpha: Uint8ClampedArray, w: numb
   }
   const guide = Float32Array.from(R, (v, i) => 0.299 * v + 0.587 * G[i] + 0.114 * B[i])
   const a2 = guidedFilter(guide, a1, w, h, Math.max(2, bw), 1e-3)
+  const reach = dilate(bin(A0, 0.05), 3) // the colour filters may not grow alpha along similar-looking stripes (rails) away from the model's own mask
   const af = new Float32Array(n)
   let changed = 0
   for (let i = 0; i < n; i++) {
-    af[i] = unknown[i] ? Math.min(1, Math.max(0, A0[i] + detail * (a2[i] - A0[i]))) : a1[i] * detail + A0[i] * (1 - detail)
+    af[i] = unknown[i] ? (reach[i] ? Math.min(1, Math.max(0, A0[i] + detail * (a2[i] - A0[i]))) : 0) : a1[i] * detail + A0[i] * (1 - detail)
     if (Math.abs(af[i] - A0[i]) > 0.1) changed++
     out[i] = Math.round(af[i] * 255)
   }

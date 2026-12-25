@@ -125,3 +125,14 @@ describe('matte stray pieces', () => {
     expect(r.alpha[60 * w + 60]).toBeGreaterThan(200)
   })
 })
+
+describe('matte attached stub', () => {
+  it('cuts a long thin bar that touches the subject but keeps the subject', () => {
+    const w = 160, h = 160, rgba = new Uint8ClampedArray(w * h * 4).fill(128), a = new Uint8ClampedArray(w * h)
+    for (let y = 40; y < 120; y++) for (let x = 50; x < 100; x++) a[y * w + x] = 255
+    for (let y = 78; y < 83; y++) for (let x = 100; x < 158; x++) a[y * w + x] = 255
+    const r = matte(rgba, a, w, h, 1)
+    expect(r.alpha[80 * w + 150]).toBe(0)
+    expect(r.alpha[80 * w + 75]).toBeGreaterThan(240)
+  })
+})
