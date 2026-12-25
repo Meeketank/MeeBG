@@ -1,5 +1,5 @@
 // The six MeeApps live in apps.json (also read by the SEO page generator).
-// Flip `live` to true when an app is published. MeePDF and MeeBG urls are PLACEHOLDERS until then.
+// Flip `live` to true when an app is published. MeeVE, MeePDF and MeeBG urls are PLACEHOLDERS until then.
 import list from './apps.json'
 export interface MeeApp { name: string; url: string; blurb: string; live: boolean; current?: boolean }
 export const MEE_APPS: MeeApp[] = list
