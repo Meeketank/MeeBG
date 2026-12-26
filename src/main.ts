@@ -452,8 +452,8 @@ function build() {
     if (map[k]) setTool(map[k]); else if (k === 'e') setMode(mode === 'erase' ? 'restore' : 'erase')
     else if (k === '[' || k === ']') { val('bsize').value = String(Math.max(5, Math.min(300, +val('bsize').value + (k === ']' ? 10 : -10)))); syncPanel() }
   })
-  // MeeGroup account: the account page leaves a small hint (name, picture) so the buttons can say who is signed in without loading Firebase here
-  try { const h = JSON.parse(localStorage.getItem('meegroup-hint') ?? 'null') as { name?: string; picture?: string } | null; if (h?.name) document.querySelectorAll<HTMLElement>('[data-acct]').forEach((a) => { a.textContent = h.name!.split(' ')[0]; a.title = 'Your MeeGroup account' }) } catch { /* bad hint */ }
+  // MeeBuilds account: the account page leaves a small hint (name, picture) so the buttons can say who is signed in without loading Firebase here
+  try { const h = JSON.parse(localStorage.getItem('meegroup-hint') ?? 'null') as { name?: string; picture?: string } | null; if (h?.name) document.querySelectorAll<HTMLElement>('[data-acct]').forEach((a) => { a.textContent = h.name!.split(' ')[0]; a.title = 'Your MeeBuilds account' }) } catch { /* bad hint */ }
   // home page
   const cmp = $('cmp'), range = val('cmpRange'); range.oninput = () => cmp.style.setProperty('--p', range.value + '%')
   $('appsNav').innerHTML = MEE_APPS.map((a) => a.live
