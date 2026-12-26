@@ -1,3 +1,4 @@
+import './handoff';
 import '@fontsource-variable/inter'
 import { applyRegion, matte, resolveRegion, snapAlpha, coverRect, dominantColors, fitMax, floodRegion, gradientLine, outSize, parseColor, refineAlpha } from './core'
 import { MEE_APPS } from './apps'
