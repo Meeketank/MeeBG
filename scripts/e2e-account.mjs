@@ -19,7 +19,7 @@ for (const n of ['MeeBI', 'MeeForms', 'MeeSite', 'MeeCut', 'MeePDF', 'MeeBG', 'M
 check('MeeVE no longer shown', !names.some((t) => t.startsWith('MeeVE')))
 const hrefs = await p.$$eval('#appsNav a', (l) => l.map((a) => a.href))
 check('MeeCut links to meecut.meeket.in', hrefs.includes('https://meecut.meeket.in/'))
-check('MeeDwell is "soon", not a link', !hrefs.some((h) => h.includes('meedwell')) && names.some((t) => t.startsWith('MeeDwell') && t.includes('soon')))
+check('MeeDwell is a normal link, nothing says soon', hrefs.includes('https://meedwell.meeket.in/') && !names.some((t) => t.includes('soon')))
 await p.evaluate(() => localStorage.setItem('meegroup-hint', JSON.stringify({ name: 'Asha Rao' }))); await p.reload(); await p.waitForTimeout(500)
 check('signed-in hint shows first name on the buttons', (await p.locator('.hnav [data-acct]').textContent()) === 'Asha')
 await p.evaluate(() => localStorage.removeItem('meegroup-hint'))
