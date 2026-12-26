@@ -434,9 +434,12 @@ function build() {
   $('add').onclick = pickFiles; $('heroPick').onclick = pickFiles
   val('file').onchange = (e) => { const t = e.target as HTMLInputElement; addFiles(Array.from(t.files ?? [])); t.value = '' }
   $('heroSample').onclick = async () => { const r = await fetch('/demo/sample.webp'); addFiles([await r.blob()], 'sample') }
-  $('theme').onclick = () => theme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light')
+  $('theme').onclick = () => theme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light', true)
   if ('gpu' in navigator && !touchy) $('maxopt').hidden = false // needs WebGPU and a lot of memory, so not offered on phones
-  theme((localStorage.getItem('meebg-theme') ?? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')) as 'light' | 'dark')
+  // follows the device's light or dark setting (live, if it changes) until the person picks one with the sun/moon button
+  const mq = matchMedia('(prefers-color-scheme: light)'), chosen = () => localStorage.getItem('meebg-theme') as 'light' | 'dark' | null
+  theme(chosen() ?? (mq.matches ? 'light' : 'dark'))
+  mq.addEventListener('change', () => { if (!chosen()) theme(mq.matches ? 'light' : 'dark') })
   addEventListener('resize', redraw)
   let depth = 0; const veil = $('veil')
   addEventListener('dragenter', () => { depth++; veil.classList.add('on') })
@@ -467,8 +470,8 @@ function build() {
 const SUN = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
 const MOON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'
 // the button shows where a click takes you: a sun in dark mode (go light), a moon in light mode (go dark)
-function theme(t: 'light' | 'dark') {
-  document.documentElement.dataset.theme = t; localStorage.setItem('meebg-theme', t)
+function theme(t: 'light' | 'dark', save = false) {
+  document.documentElement.dataset.theme = t; if (save) localStorage.setItem('meebg-theme', t)
   const b = $('theme'); b.innerHTML = t === 'dark' ? SUN : MOON; const l = t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'; b.title = l; b.setAttribute('aria-label', l)
 }
 function go(v: 'home' | 'app') { if (location.hash !== (v === 'app' ? '#app' : '')) history.pushState(null, '', v === 'app' ? '#app' : location.pathname); view() }
