@@ -160,3 +160,6 @@ body[data-view=home] #homeView{animation:fade .35s ease both}
 @media (max-width:860px){.opts{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:6px 12px;min-height:0}.opts>*{flex:none}.opts.empty{display:none}.row.mini input[type=range]{width:96px}}
 
 .acct{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hnav .acct{background:transparent;border-color:#ffffff40;color:#fff}.fline a{color:var(--mut)}.fline a:hover{color:var(--tx)}
+.acct,.hnav .btn,.top .btn{white-space:nowrap;flex-shrink:0}.acct{max-width:none}[data-acct]:not(:empty){max-width:96px;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:400px){.top .brand span,.hnav .brand span{display:none}.hnav{gap:10px;padding-left:14px;padding-right:14px}.top{gap:8px}.btn.acct,.hnav .btn,.top .btn{padding-left:10px;padding-right:10px}}
+@media (max-width:420px){#appsNav{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px}}
