@@ -3,17 +3,19 @@
 import { SITE, esc, appLinks } from './seo-lib.mjs'
 
 const LINKEDIN = 'https://linkedin.com/in/meeketank'
+const EMAIL = 'meebg@meeket.in'
 export const LEGAL = [
   {
     slug: 'privacy', title: 'Privacy Policy | MeeBG', desc: 'What MeeBG does and does not do with your photos and your optional MeeGroup account.', h1: 'Privacy Policy',
     sections: [
       ['Your photos stay on your device', 'MeeBG removes backgrounds inside your browser. The photos you choose, the cutouts, the backgrounds you add and the files you download are never uploaded to MeeBG or to anyone else. We cannot see them.'],
-      ['What is stored in your browser', 'MeeBG keeps three small things on your device: your light or dark theme choice, your pinned colours, and, only if you sign in, your name and picture so the buttons can greet you. If you try the experimental Max detail model, its model file is saved in your browser storage so it works offline later. You can clear all of this from your browser settings. MeeBG sets no advertising or tracking cookies and uses no analytics.'],
+      ['What is stored in your browser', 'MeeBG keeps three small things on your device: your light or dark theme choice, your pinned colours, and, only if you sign in, your name and picture so the buttons can greet you. If you try the experimental Max detail model, its model file is saved in your browser storage so it works offline later. You can clear all of this from your browser settings. MeeBG shows no ads. Google Analytics sets its own cookies (see below).'],
       ['The optional MeeGroup account', 'You never need an account to use MeeBG. If you choose to sign in, you sign in with Google through Firebase, which is run by Google. MeeGroup is one account shared by MeeBI, MeeForms, MeeSite, MeeCut, MeePDF and MeeBG. Signing in gives us your Google name, email address and profile picture. You can also add a phone number, organisation and job title. These details are stored in the MeeGroup profile (a Firestore record keyed to your account), and every MeeApp you sign in to can read and update it. Only you can read or edit your own record. A MeeGroup account that has been banned for a violation is signed out of the apps.'],
-      ['Third parties', 'Google provides sign-in and the database for the MeeGroup account. Our hosting provider, Vercel, delivers the website and may log standard request details such as your IP address and browser type. If you turn on the experimental Max detail model, your browser downloads it from Hugging Face, which can see that download (your IP address and the file requested), but never your photo. Pages and links to other MeeApps are separate sites with their own policies.'],
+      ['Analytics', 'MeeBG uses Google Analytics to count visits and see which pages and devices are used, so we can improve the site. It records standard page-view details such as pages visited, approximate location, browser and device type, and stores cookies in your browser. It never receives your photos, cutouts or files. Analytics is not loaded if your browser sends Do Not Track, and you can block it with your browser settings or an extension; MeeBG works the same without it.'],
+      ['Third parties', 'Google provides sign-in, the database for the MeeGroup account, and Analytics. Our hosting provider, Vercel, delivers the website and may log standard request details such as your IP address and browser type. If you turn on the experimental Max detail model, your browser downloads it from Hugging Face, which can see that download (your IP address and the file requested), but never your photo. Pages and links to other MeeApps are separate sites with their own policies.'],
       ['Your choices and deleting your data', 'Sign out on the account page at any time. You can edit or clear the optional profile details there. To delete the whole MeeGroup account and its profile, use the delete option in MeeForms. Clearing your browser storage removes everything MeeBG keeps on your device.'],
       ['Children', 'MeeBG is not aimed at children under 13 and we do not knowingly collect their details.'],
-      ['Changes and contact', `If this policy changes, the date above changes. Questions can be sent to Meeket Tank through LinkedIn: ${LINKEDIN}.`],
+      ['Changes and contact', `If this policy changes, the date above changes. Questions can be sent to Meeket Tank at ${EMAIL} or through LinkedIn: ${LINKEDIN}.`],
     ],
   },
   {
@@ -26,7 +28,7 @@ export const LEGAL = [
       ['No guarantee', 'MeeBG is provided as it is, without promises. Automatic cutouts are not always perfect, so check the result before you rely on it. The service may change, pause or end, and features may be added or removed, though we aim to keep it free.'],
       ['Liability', 'To the extent the law allows, Meeket Tank is not liable for losses that come from using or being unable to use MeeBG, including lost files or edits. Nothing here limits rights you have under the law that cannot be limited.'],
       ['Open-source components', 'MeeBG is built on open-source software and open models. Their own licences apply to those parts.'],
-      ['Changes and contact', `We may update these terms, and the date above will change. Questions can be sent to Meeket Tank through LinkedIn: ${LINKEDIN}.`],
+      ['Changes and contact', `We may update these terms, and the date above will change. Questions can be sent to Meeket Tank at ${EMAIL} or through LinkedIn: ${LINKEDIN}.`],
     ],
   },
 ]
@@ -44,7 +46,7 @@ export function legalPage(l, date) {
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#0a0f1e">
 <link rel="icon" type="image/svg+xml" href="/logo.svg"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/seo.css">
+<link rel="stylesheet" href="/seo.css"><script src="/analytics.js" defer></script>
 </head>
 <body>
 <header class="bar"><a class="brand" href="/"><img src="/logo.svg" width="28" height="28" alt="">MeeBG</a><nav aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/account">Account</a></nav><a class="cta sm" href="/#app">Open editor</a></header>
