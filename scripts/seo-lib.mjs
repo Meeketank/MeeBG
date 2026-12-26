@@ -55,7 +55,7 @@ ${p.sections.map(([h, t]) => `<h2>${esc(h)}</h2>\n<p>${esc(t)}</p>`).join('\n')}
 <div class="rel">${related.map((r) => `<a href="/${r.slug}"><b>${esc(r.nav)}</b><span>${esc(r.h1)}</span></a>`).join('')}<a href="/"><b>MeeBG editor</b><span>Remove a background now</span></a></div>
 </article>
 </main>
-<footer><div class="fw"><div><a class="brand" href="/"><img src="/logo.svg" width="24" height="24" alt="">MeeBG</a><p>Developed by <a href="https://linkedin.com/in/meeketank" rel="noopener">Meeket Tank</a>. Photos are processed on your device and never uploaded.</p></div><div><h3>MeeApps</h3><ul>${appLinks()}</ul></div></div><p class="fl"><a href="/privacy">Privacy</a> &middot; <a href="/terms">Terms</a> &middot; <a href="/account">MeeGroup account</a></p></footer>
+<footer><div class="fw"><div><a class="brand" href="/"><img src="/logo.svg" width="24" height="24" alt="">MeeBG</a><p>Developed by <a href="https://linkedin.com/in/meeketank" rel="noopener">Meeket Tank</a>. Photos are processed on your device and never uploaded.</p></div><div><h3>MeeBuilds Applications</h3><ul>${appLinks()}</ul></div></div><p class="fl"><a href="/privacy">Privacy</a> &middot; <a href="/terms">Terms</a> &middot; <a href="/account">MeeBuilds account</a></p></footer>
 </body>
 </html>
 `

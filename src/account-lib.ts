@@ -1,6 +1,6 @@
 export interface Profile { displayName?: string | null; email?: string | null; phone?: string | null; organization?: string | null; jobTitle?: string | null; banned?: boolean }
 
-/** A banned MeeGroup account, as MeeSite or an admin marks it: banned = true, the name "banned", or an all-zero phone number. Same test as MeeBI and MeeForms. */
+/** A banned MeeBuilds account, as MeeSite or an admin marks it: banned = true, the name "banned", or an all-zero phone number. Same test as MeeBI and MeeForms. */
 export function isBanned(p: { banned?: unknown; displayName?: unknown; phone?: unknown } | null | undefined): boolean {
   if (!p) return false
   if (p.banned === true) return true
@@ -14,7 +14,7 @@ export function isBanned(p: { banned?: unknown; displayName?: unknown; phone?: u
 
 const ERRORS: Record<string, string> = {
   'auth/popup-blocked': 'Your browser blocked the Google sign-in window. Allow pop-ups for this site and try again.',
-  'auth/unauthorized-domain': 'This website address is not allowed for MeeGroup sign-in yet. Add it in Firebase under Authentication, Settings, Authorized domains.',
+  'auth/unauthorized-domain': 'This website address is not allowed for MeeBuilds sign-in yet. Add it in Firebase under Authentication, Settings, Authorized domains.',
   'auth/network-request-failed': "Couldn't reach Google. Check your connection and try again.",
   'auth/operation-not-allowed': 'Google sign-in is not turned on in Firebase yet (Authentication, Sign-in method, Google).',
   'auth/internal-error': 'Google sign-in failed. Try again in a moment.',

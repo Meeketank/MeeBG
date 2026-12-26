@@ -10,9 +10,9 @@ Free background remover. Runs fully in the browser with an open model (isnet via
 ## Deploy on Vercel
 Import the repo, no settings needed (`vercel.json` has the build command and headers). The build copies about 140 MB of model files into the output; this is fine for Git deploys, but the CLI source-upload limit on Hobby is 100 MB, so deploy from Git. Set the three-to-six app links in `src/apps.ts` (`live: true` once an app is published).
 
-## MeeGroup account, privacy and terms
+## MeeBuilds account, privacy and terms
 
-- `/account` is the optional shared sign-in (Google through Firebase project `meeket-in`, profile in Firestore `users/{uid}`, followed live so edits in any MeeApp show in all). It is served WITHOUT the COOP/COEP headers (see `vercel.json`), because Google's sign-in popup does not work under them. The editor never loads Firebase.
+- `/account` is the optional shared sign-in (Google through Firebase project `meeket-in`, profile in Firestore `users/{uid}`, followed live so edits in any MeeBuilds Application show in all). It is served WITHOUT the COOP/COEP headers (see `vercel.json`), because Google's sign-in popup does not work under them. The editor never loads Firebase.
 - Google Analytics (stream G-EHF6Y3CWCE) loads from `public/analytics.js` on every page: cross-origin script with `crossorigin`, so it passes the editor's COEP; skipped on localhost and with Do Not Track. The policy says so. Not checked: EU-style cookie consent. `meebg.meeket.in` must be in Firebase Authentication, Authorized domains.
 - Privacy and terms are generated from `scripts/legal.mjs`. Only the owner can supply: address, governing law and a lawyer's review. Legal name is Meeket Tank and contact is meebg@meeket.in, both given by the owner.
 - `node scripts/e2e-account.mjs` tests the page, headers, links and policy pages. Real Google sign-in is not testable headlessly.
