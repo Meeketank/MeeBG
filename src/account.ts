@@ -18,7 +18,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const HINT = 'meegroup-hint'
 // remember the page the person came from, so one tap on Sign in and one on Google ends back where they were
 try { const r = new URL(document.referrer); if (r.origin === location.origin && !/^\/account/.test(r.pathname)) sessionStorage.setItem('meebg-return', r.pathname + r.search) } catch { /* no referrer */ }
-const show = (which: 'out' | 'in' | 'load') => { for (const id of ['out', 'in', 'load']) $(id).hidden = id !== which }
+const show = (which: 'out' | 'in' | 'load') => { for (const id of ['out', 'in', 'load']) $(id).hidden = id !== which; $('title').hidden = $('lead').hidden = which === 'in' }
 const say = (t: string, err = false) => { const m = $('msg'); m.hidden = !t; m.textContent = t; m.classList.toggle('err', err) }
 const hint = (u: User | null, name = '') => { try { if (u) localStorage.setItem(HINT, JSON.stringify({ name: name || u.displayName || u.email?.split('@')[0] || '', picture: u.photoURL })); else localStorage.removeItem(HINT) } catch { /* storage blocked */ } }
 
@@ -30,7 +30,7 @@ const fill = (u: User, p: Profile | null) => {
   const name = p?.displayName?.trim() || u.displayName || u.email?.split('@')[0] || ''
   hint(u, name)
   $('nm').textContent = name; $('em').textContent = u.email ?? p?.email ?? ''
-  const pic = $<HTMLImageElement>('pic'); pic.hidden = !u.photoURL; if (u.photoURL) pic.src = u.photoURL
+  const pic = $<HTMLImageElement>('pic'); pic.hidden = !u.photoURL; if (u.photoURL) pic.src = u.photoURL; $('ini').textContent = (name.trim()[0] ?? '?').toUpperCase()
   if (editing) return
   $<HTMLInputElement>('fName').value = name; $<HTMLInputElement>('fPhone').value = p?.phone ?? ''; $<HTMLInputElement>('fOrg').value = p?.organization ?? ''; $<HTMLInputElement>('fJob').value = p?.jobTitle ?? ''
 }
@@ -60,6 +60,6 @@ $('form').onsubmit = async (e) => {
   try {
     await setDoc(doc(db, 'users', u.uid), { displayName: v('fName'), email: u.email, phone: v('fPhone'), organization: v('fOrg'), jobTitle: v('fJob'), updatedBy: 'meebg', updatedAt: serverTimestamp() }, { merge: true })
     if (v('fName') && v('fName') !== u.displayName) await updateProfile(u, { displayName: v('fName') })
-    hint(u, v('fName')); $('nm').textContent = v('fName'); say('Saved. Your other MeeApps will show these details too.')
+    hint(u, v('fName')); $('nm').textContent = v('fName'); say('Saved. Your other MeeApps will show these details too.'); const sv = $('save'); sv.classList.add('ok'); sv.textContent = 'Saved'; setTimeout(() => { sv.classList.remove('ok'); sv.textContent = 'Save details' }, 1600)
   } catch { say("Couldn't save your details. Check your connection and try again.", true) }
 }

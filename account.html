@@ -16,23 +16,29 @@
 <header class="bar"><a class="brand" href="/"><img src="/logo.svg" width="28" height="28" alt="">MeeBG</a><a class="back" href="/">Back to MeeBG</a></header>
 <main>
   <section class="card" aria-live="polite">
-    <h1>MeeGroup account</h1>
-    <p class="lead">One account for every MeeApp. Signing in is optional: MeeBG works fully without it.</p>
+    <h1 id="title">MeeGroup account</h1>
+    <p class="lead" id="lead">One account for every MeeApp. Signing in is optional: MeeBG works fully without it.</p>
     <p id="msg" class="msg" role="status" hidden></p>
     <div id="out" hidden>
       <button class="btn pri big" id="signin">Continue with Google</button>
       <p class="mut small">Only your Google name, email and picture are used, plus the details you choose to add below after signing in. Your photos are never sent anywhere. See the <a href="/privacy">privacy policy</a>.</p>
     </div>
     <div id="in" hidden>
-      <div class="who"><img id="pic" alt="" width="56" height="56" hidden><div><b id="nm"></b><div class="mut" id="em"></div></div></div>
+      <div class="who"><div class="av"><img id="pic" alt="" width="72" height="72" hidden><span id="ini" aria-hidden="true"></span></div><div class="wt"><b id="nm"></b><div class="mut" id="em"></div><span class="badge">MeeGroup account</span></div></div>
       <form id="form" autocomplete="on">
-        <label>Name<input id="fName" maxlength="80" autocomplete="name"></label>
-        <label>Phone<input id="fPhone" maxlength="30" inputmode="tel" autocomplete="tel" placeholder="Optional"></label>
-        <label>Organisation<input id="fOrg" maxlength="80" autocomplete="organization" placeholder="Optional"></label>
-        <label>Job title<input id="fJob" maxlength="80" autocomplete="organization-title" placeholder="Optional"></label>
-        <div class="row"><button class="btn pri" type="submit">Save details</button><button class="btn" type="button" id="signout">Sign out</button></div>
+        <fieldset>
+          <legend>Profile</legend>
+          <div class="grid">
+            <label>Name<input id="fName" maxlength="80" autocomplete="name"></label>
+            <label>Phone<input id="fPhone" maxlength="30" inputmode="tel" autocomplete="tel" placeholder="Optional"></label>
+            <label>Organisation<input id="fOrg" maxlength="80" autocomplete="organization" placeholder="Optional"></label>
+            <label>Job title<input id="fJob" maxlength="80" autocomplete="organization-title" placeholder="Optional"></label>
+          </div>
+        </fieldset>
+        <div class="row"><button class="btn pri" type="submit" id="save">Save details</button><button class="btn" type="button" id="signout">Sign out</button></div>
       </form>
-      <p class="mut small">These details are shared with the other MeeApps you sign in to. To delete the whole MeeGroup account, use <a href="https://meeforms.meeket.in" rel="noopener">MeeForms</a>.</p>
+      <p class="mut small note">These details are shared with the other MeeApps you sign in to, and update there as soon as you save.</p>
+      <div class="danger"><b>Delete account</b><span class="mut small">Removes your whole MeeGroup account from every MeeApp. It is done in <a href="https://meeforms.meeket.in" rel="noopener">MeeForms</a>.</span></div>
     </div>
     <div id="load" class="mut">Loading</div>
   </section>
