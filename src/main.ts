@@ -1,10 +1,10 @@
 import '@fontsource-variable/inter'
-import { applyRegion, matte, coverRect, dominantColors, fitMax, floodRegion, gradientLine, outSize, parseColor, refineAlpha } from './core'
+import { applyRegion, matte, resolveRegion, snapAlpha, coverRect, dominantColors, fitMax, floodRegion, gradientLine, outSize, parseColor, refineAlpha } from './core'
 import { MEE_APPS } from './apps'
 import { birefnetMask, loadBiRefNet } from './birefnet'
 
 type Kind = 'none' | 'color' | 'gradient' | 'image' | 'blur'
-type Tool = 'move' | 'brush' | 'magic' | 'lasso' | 'pick' | 'pan'
+type Tool = 'move' | 'brush' | 'magic' | 'lasso' | 'refine' | 'pick' | 'pan'
 type CT = 'color' | 'c1' | 'c2'
 interface Bg { kind: Kind; color: string; c1: string; c2: string; angle: number; blur: number; img?: ImageBitmap; imgName?: string }
 interface Item {
@@ -14,9 +14,10 @@ interface Item {
   thumb: string; status: 'queued' | 'working' | 'done' | 'error'; err?: string
   bg: Bg; dx: number; dy: number; scale: number; rot: number; flip: boolean; shadow: number; aspect: string
   shift: number; soft: number; solid: number
-  undo: Uint8ClampedArray[]; redo: Uint8ClampedArray[]; base?: Uint8ClampedArray; palette?: string[]
+  undo: Uint8ClampedArray[]; redo: Uint8ClampedArray[]; fgUndo: (FgSnap | null)[]; fgRedo: (FgSnap | null)[]; base?: Uint8ClampedArray; palette?: string[]
 }
 
+interface FgSnap { x: number; y: number; d: ImageData } // edge colours changed by the Refine edge brush, kept so Undo can bring them back
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const val = (id: string) => $<HTMLInputElement>(id)
 const touchy = matchMedia('(pointer: coarse)').matches
@@ -50,6 +51,7 @@ let cur: Item | null = null
 let tool: Tool = 'move', mode: 'erase' | 'restore' = 'erase'
 let showOrig = false, nextId = 1, fmt: 'png' | 'jpg' | 'webp' = 'png', ctarget: CT = 'color'
 let lasso: { x: number; y: number }[] = []
+let refineCv: HTMLCanvasElement | null = null // the paint of the Refine edge brush while it is being drawn
 let lastLook: Pick<Item, 'bg' | 'aspect' | 'shadow'> = { bg: { kind: 'none', color: '#2563eb', c1: '#1e3a8a', c2: '#38bdf8', angle: 135, blur: 14 }, aspect: 'orig', shadow: 0 }
 // ?preset=... comes from the guide pages: it only sets the starting look, everything stays editable
 const PRESETS: Record<string, Partial<Pick<Item, 'aspect' | 'shadow'>> & { bg?: Partial<Bg> }> = {
@@ -62,7 +64,7 @@ let pins: string[] = JSON.parse(localStorage.getItem('meebg-pins') ?? '[]')
 
 const cv = $<HTMLCanvasElement>('cv'), ctx = cv.getContext('2d')!
 const newCanvas = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c }
-const editing = () => tool === 'brush' || tool === 'magic' || tool === 'lasso' || tool === 'pick'
+const editing = () => tool === 'brush' || tool === 'magic' || tool === 'lasso' || tool === 'refine' || tool === 'pick'
 
 // ---------- drawing ----------
 function paintBg(c: CanvasRenderingContext2D, w: number, h: number, it: Item) {
@@ -105,6 +107,7 @@ function draw() {
   const [pw, ph] = fitMax(ow, oh, 1800)
   if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph }
   render(ctx, pw, ph, cur, { edit, original: showOrig })
+  if (refineCv) { ctx.save(); ctx.globalAlpha = 0.55; ctx.drawImage(refineCv, 0, 0, pw, ph); ctx.restore() }
   if (lasso.length > 1) {
     ctx.save(); ctx.scale(pw / cur.w, ph / cur.h); ctx.beginPath(); lasso.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)))
     ctx.lineWidth = 2.5 * (cur.w / 800); ctx.setLineDash([8 * (cur.w / 800), 6 * (cur.w / 800)]); ctx.strokeStyle = '#fff'; ctx.stroke()
@@ -139,15 +142,19 @@ function rebuildCut(it: Item) {
   c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, it.w, it.h); c.drawImage(it.fg, 0, 0)
   c.globalCompositeOperation = 'destination-in'; c.drawImage(tmp, 0, 0); c.globalCompositeOperation = 'source-over'
 }
-function snapshot(it: Item) { it.undo.push(alphaOf(it.mask)); if (it.undo.length > 8) it.undo.shift(); it.redo = [] }
+function snapshot(it: Item) { it.undo.push(alphaOf(it.mask)); it.fgUndo.push(null); if (it.undo.length > 8) { it.undo.shift(); it.fgUndo.shift() } it.redo = []; it.fgRedo = [] }
 function regionEdit(it: Item, region: ArrayLike<number>) {
   snapshot(it); setAlpha(it.mask, applyRegion(alphaOf(it.mask), region, it.w, it.h, mode, Math.max(1, Math.round(it.w / 900)))); rebuildCut(it); syncPanel(); draw()
 }
 function stepHistory(dir: 'undo' | 'redo') {
   if (!cur) return
   const from = dir === 'undo' ? cur.undo : cur.redo, to = dir === 'undo' ? cur.redo : cur.undo
+  const fromF = dir === 'undo' ? cur.fgUndo : cur.fgRedo, toF = dir === 'undo' ? cur.fgRedo : cur.fgUndo
   const a = from.pop(); if (!a) return
-  to.push(alphaOf(cur.mask)); setAlpha(cur.mask, a); rebuildCut(cur); syncPanel(); draw()
+  const f = fromF.pop() ?? null
+  to.push(alphaOf(cur.mask))
+  if (f) { const fc = cur.fg.getContext('2d')!, now = fc.getImageData(f.x, f.y, f.d.width, f.d.height); fc.putImageData(f.d, f.x, f.y); toF.push({ x: f.x, y: f.y, d: now }) } else toF.push(null)
+  setAlpha(cur.mask, a); rebuildCut(cur); syncPanel(); draw()
 }
 
 // ---------- model ----------
@@ -163,6 +170,10 @@ function applyMatte(it: Item) {
   const fgSmall = newCanvas(mw, mh); fgSmall.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(res.fg), mw, mh), 0, 0)
   const alphaSmall = newCanvas(mw, mh); setAlpha(alphaSmall, res.alpha)
   const mc = it.mask.getContext('2d')!; mc.globalCompositeOperation = 'source-over'; mc.clearRect(0, 0, it.w, it.h); mc.imageSmoothingQuality = 'high'; mc.drawImage(alphaSmall, 0, 0, it.w, it.h)
+  if (!location.search.includes('snap=0')) { // edge snapping at the photo's own size
+    const full = it.orig.getContext('2d')!.getImageData(0, 0, it.w, it.h).data
+    setAlpha(it.mask, snapAlpha(full, alphaOf(it.mask), it.w, it.h, it.detail / 100))
+  }
   const fg = newCanvas(it.w, it.h), fx = fg.getContext('2d')!; fx.drawImage(it.orig, 0, 0)
   if (k === 1) fx.drawImage(fgSmall, 0, 0)
   else { // clean colours only along the soft edge, keep the full resolution photo everywhere else
@@ -187,7 +198,7 @@ async function cutout(it: Item) {
     }
     if (usedMax) {
       busy('Refining edges and colours'); await new Promise((r) => setTimeout(r, 30))
-      applyMatte(it); it.base = alphaOf(it.mask); rebuildCut(it); it.undo = []; it.redo = []; it.status = 'done'
+      applyMatte(it); it.base = alphaOf(it.mask); rebuildCut(it); it.undo = []; it.redo = []; it.fgUndo = []; it.fgRedo = []; it.status = 'done'
       busy(null); renderQueue(); if (cur === it) { syncPanel(); redraw() }; return
     }
     const { removeBackground } = await import('@imgly/background-removal')
@@ -209,7 +220,7 @@ async function cutout(it: Item) {
     }
     busy('Refining edges and colours'); await new Promise((r) => setTimeout(r, 30))
     it.raw = a; applyMatte(it)
-    it.base = alphaOf(it.mask); rebuildCut(it); it.undo = []; it.redo = []; it.status = 'done'
+    it.base = alphaOf(it.mask); rebuildCut(it); it.undo = []; it.redo = []; it.fgUndo = []; it.fgRedo = []; it.status = 'done'
   } catch (e) { console.error('cutout failed', e); it.status = 'error'; it.err = e instanceof Error ? e.message : String(e) }
   busy(null); renderQueue(); if (cur === it) { syncPanel(); redraw() }
 }
@@ -233,7 +244,7 @@ async function addFiles(files: Iterable<File | Blob>, nameFor?: string) {
       const it: Item = {
         id: nextId++, name: nameFor ?? ((f as File).name ?? '').replace(/\.[^.]+$/, '') ?? 'image', w, h, orig, fg: orig, detail: 85, mask: newCanvas(w, h), cut: newCanvas(w, h),
         thumb: t.toDataURL('image/jpeg', 0.7), status: 'queued', bg: { ...lastLook.bg }, aspect: lastLook.aspect, shadow: lastLook.shadow,
-        dx: 0, dy: 0, scale: 1, rot: 0, flip: false, shift: 0, soft: 0, solid: 45, undo: [], redo: [],
+        dx: 0, dy: 0, scale: 1, rot: 0, flip: false, shift: 0, soft: 0, solid: 45, undo: [], redo: [], fgUndo: [], fgRedo: [],
       }
       if (!it.name) it.name = 'image'
       items.push(it); if (!cur) select(it)
@@ -313,6 +324,7 @@ const HINTS: Record<Tool, string> = {
   brush: 'Paint over the part you want gone, or switch to Restore to bring a part back.',
   magic: 'Click an area. Everything of a similar colour around it is removed or restored.',
   lasso: 'Draw around a part and let go. It is removed or restored.',
+  refine: 'Paint along hair, fur or leaves. The edge under the paint is rebuilt from the photo\'s own colours.',
   pick: 'Click the photo to take that colour for the background.',
   pan: 'Drag to scroll when zoomed in.',
 }
@@ -398,7 +410,7 @@ function build() {
   document.querySelectorAll<HTMLElement>('[data-pick]').forEach((b) => (b.onclick = () => setTool(b.dataset.pick as Tool)))
   document.querySelectorAll<HTMLElement>('#mode button').forEach((b) => (b.onclick = () => setMode(b.dataset.m as 'erase' | 'restore')))
   for (const id of ['model', 'model2']) val(id).onchange = () => { val('model').value = val('model2').value = val(id).value }
-  $('resetmask').onclick = () => { if (!cur?.base) return; setAlpha(cur.mask, cur.base); cur.shift = cur.soft = 0; cur.solid = 45; cur.undo = []; cur.redo = []; rebuildCut(cur); syncPanel(); draw() }
+  $('resetmask').onclick = () => { if (!cur?.base) return; setAlpha(cur.mask, cur.base); cur.shift = cur.soft = 0; cur.solid = 45; cur.undo = []; cur.redo = []; cur.fgUndo = []; cur.fgRedo = []; rebuildCut(cur); syncPanel(); draw() }
   $('redo-cut').onclick = () => { if (cur) { cur.status = 'queued'; cur.shift = cur.soft = 0; cur.solid = 45; renderQueue(); pump() } }
   document.querySelectorAll<HTMLElement>('#tabs button').forEach((b) => (b.onclick = () => tab(b.dataset.tab!)))
   document.querySelectorAll<HTMLElement>('#fmt button').forEach((b) => (b.onclick = () => {
@@ -409,6 +421,13 @@ function build() {
   const o = $('orig'), set = (v: boolean) => { showOrig = v; draw() }
   o.onpointerdown = () => set(true); o.onpointerup = o.onpointerleave = o.onpointercancel = () => set(false)
   val('zoom').oninput = redraw
+  $('view').addEventListener('wheel', (e) => { // Ctrl or Cmd with the wheel, and a trackpad pinch, zoom around the pointer
+    if (!cur || !(e.ctrlKey || e.metaKey)) return
+    e.preventDefault()
+    const v = $('view'), r = cv.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height
+    val('zoom').value = String(Math.min(8, Math.max(1, +val('zoom').value * Math.exp(-e.deltaY * 0.01)))); redraw()
+    const n = cv.getBoundingClientRect(); v.scrollLeft += n.left + n.width * fx - e.clientX; v.scrollTop += n.top + n.height * fy - e.clientY
+  }, { passive: false })
   $('dl').onclick = () => cur && download(cur, true)
   $('dlall').onclick = async () => { for (const it of items) if (it.status === 'done') { await download(it); await new Promise((r) => setTimeout(r, 400)) } }
   const pickFiles = () => val('file').click()
@@ -429,7 +448,7 @@ function build() {
     if (document.body.dataset.view !== 'app' || (e.target as HTMLElement).matches('input[type=text],select')) return
     const k = e.key.toLowerCase()
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); stepHistory(e.shiftKey ? 'redo' : 'undo'); return }
-    const map: Record<string, Tool> = { v: 'move', b: 'brush', m: 'magic', l: 'lasso', i: 'pick' }
+    const map: Record<string, Tool> = { v: 'move', b: 'brush', m: 'magic', l: 'lasso', r: 'refine', i: 'pick' }
     if (map[k]) setTool(map[k]); else if (k === 'e') setMode(mode === 'erase' ? 'restore' : 'erase')
     else if (k === '[' || k === ']') { val('bsize').value = String(Math.max(5, Math.min(300, +val('bsize').value + (k === ']' ? 10 : -10)))); syncPanel() }
   })
@@ -470,13 +489,35 @@ function stamp(it: Item, x: number, y: number) {
     t.globalCompositeOperation = 'destination-in'; grad(t, x - bx, y - by); k.drawImage(tmpBrush, bx, by)
   }
 }
+function stampRefine(it: Item, x: number, y: number) {
+  refineCv = refineCv ?? newCanvas(it.w, it.h)
+  const c = refineCv.getContext('2d')!; c.fillStyle = '#f59e0b'; c.beginPath(); c.arc(x, y, Math.max(1, (+val('bsize').value * (it.w / 1000)) / 2), 0, 7); c.fill()
+}
+async function finishRefine(it: Item) {
+  const paint = refineCv; refineCv = null; if (!paint) return
+  busy('Rebuilding the edge'); await new Promise((r) => setTimeout(r, 30))
+  try {
+    const rgba = it.orig.getContext('2d')!.getImageData(0, 0, it.w, it.h).data, sd = paint.getContext('2d')!.getImageData(0, 0, it.w, it.h).data
+    const region = new Uint8Array(it.w * it.h); for (let i = 0; i < region.length; i++) region[i] = sd[i * 4 + 3] > 127 ? 1 : 0
+    const alpha = alphaOf(it.mask), r = resolveRegion(rgba, alpha, region, it.w, it.h)
+    if (r) {
+      for (let y = 0; y < r.ch; y++) for (let x = 0; x < r.cw; x++) alpha[(y + r.y0) * it.w + x + r.x0] = r.alpha[y * r.cw + x]
+      setAlpha(it.mask, alpha)
+      const fc = it.fg.getContext('2d')!, crop = fc.getImageData(r.x0, r.y0, r.cw, r.ch)
+      it.fgUndo[it.fgUndo.length - 1] = { x: r.x0, y: r.y0, d: new ImageData(new Uint8ClampedArray(crop.data), r.cw, r.ch) }
+      for (let j = 0; j < r.cw * r.ch; j++) if (r.fg[j * 4 + 3]) { crop.data[j * 4] = r.fg[j * 4]; crop.data[j * 4 + 1] = r.fg[j * 4 + 1]; crop.data[j * 4 + 2] = r.fg[j * 4 + 2] }
+      fc.putImageData(crop, r.x0, r.y0); rebuildCut(it)
+    }
+  } finally { paint.width = paint.height = 0; busy(null); syncPanel(); draw() }
+}
 function pointerSetup() {
   const pts = new Map<number, { x: number; y: number }>()
   let last: { x: number; y: number } | null = null, painting = false, drawingLasso = false, pinch = 0, pinchScale = 1
+  let zp: { d: number; z: number; cx: number; cy: number } | null = null // two-finger zoom and pan in the editing tools
   const toImg = (e: PointerEvent) => { const r = cv.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * cur!.w, y: ((e.clientY - r.top) / r.height) * cur!.h } }
   const cur$ = $('cursor')
   const moveCursor = (e: PointerEvent) => {
-    if (tool !== 'brush' || !cur) { cur$.style.display = 'none'; return }
+    if ((tool !== 'brush' && tool !== 'refine') || !cur) { cur$.style.display = 'none'; return }
     const px = +val('bsize').value * (cv.getBoundingClientRect().width / 1000)
     Object.assign(cur$.style, { display: e.pointerType === 'mouse' ? 'block' : 'none', width: px + 'px', height: px + 'px', left: e.clientX + 'px', top: e.clientY + 'px' })
   }
@@ -484,10 +525,15 @@ function pointerSetup() {
   cv.onpointerdown = (e) => {
     if (!cur || cur.status !== 'done' || tool === 'pan') return
     cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (pts.size === 2 && tool !== 'move') { // a second finger turns the gesture into zoom and pan, and drops the stroke the first finger started
+      if (painting || drawingLasso) { if (painting && tool !== 'pick' && cur.undo.length) { const a = cur.undo.pop()!; cur.fgUndo.pop(); setAlpha(cur.mask, a); rebuildCut(cur) } painting = false; drawingLasso = false; lasso = []; refineCv = null }
+      const [a, b] = [...pts.values()]; zp = { d: Math.hypot(a.x - b.x, a.y - b.y), z: +val('zoom').value, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }; draw(); return
+    }
     if (tool === 'move') {
       cv.style.cursor = 'grabbing'; last = { x: e.clientX, y: e.clientY }
       if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); pinchScale = cur.scale }
     } else if (tool === 'brush') { snapshot(cur); painting = true; const p = toImg(e); last = p; stamp(cur, p.x, p.y); draw(); syncPanel() }
+    else if (tool === 'refine') { snapshot(cur); painting = true; const p = toImg(e); last = p; stampRefine(cur, p.x, p.y); draw(); syncPanel() }
     else if (tool === 'lasso') { drawingLasso = true; lasso = [toImg(e)] }
     else if (tool === 'magic') {
       const p = toImg(e), px = cur.orig.getContext('2d')!.getImageData(0, 0, cur.w, cur.h).data
@@ -500,6 +546,11 @@ function pointerSetup() {
   cv.onpointermove = (e) => {
     moveCursor(e); if (!cur) return
     if (pts.has(e.pointerId)) pts.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (zp && pts.size === 2) {
+      const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2, v = $('view')
+      v.scrollLeft -= cx - zp.cx; v.scrollTop -= cy - zp.cy; zp.cx = cx; zp.cy = cy
+      val('zoom').value = String(Math.min(8, Math.max(1, zp.z * (d / zp.d)))); redraw(); return
+    }
     if (tool === 'pick' && pts.has(e.pointerId)) { cv.onpointerdown!(e); return }
     if (tool === 'move' && pts.size === 2) {
       const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y)
@@ -508,17 +559,19 @@ function pointerSetup() {
     if (tool === 'move' && pts.size === 1 && last) {
       const r = cv.getBoundingClientRect()
       cur.dx += (e.clientX - last.x) / r.width; cur.dy += (e.clientY - last.y) / r.height; last = { x: e.clientX, y: e.clientY }; draw()
-    } else if (painting && last && tool === 'brush') {
+    } else if (painting && last && (tool === 'brush' || tool === 'refine')) {
       const p = toImg(e), step = Math.max(0.5, +val('bsize').value * (cur.w / 1000) * 0.12)
       const n = Math.max(1, Math.ceil(Math.hypot(p.x - last.x, p.y - last.y) / step))
-      for (let i = 1; i <= n; i++) stamp(cur, last.x + ((p.x - last.x) * i) / n, last.y + ((p.y - last.y) * i) / n)
+      for (let i = 1; i <= n; i++) (tool === 'refine' ? stampRefine : stamp)(cur, last.x + ((p.x - last.x) * i) / n, last.y + ((p.y - last.y) * i) / n)
       last = p; draw()
     } else if (drawingLasso) { const p = toImg(e), l = lasso[lasso.length - 1]; if (Math.hypot(p.x - l.x, p.y - l.y) > cur.w / 400) { lasso.push(p); draw() } }
   }
   const up = (e: PointerEvent) => {
     pts.delete(e.pointerId)
+    if (zp) { if (pts.size < 2) zp = null; return }
     if (tool === 'move') { cv.style.cursor = 'grab'; last = pts.size === 1 ? { ...[...pts.values()][0] } : null }
-    if (painting) { painting = false; if (cur && (cur.shift || cur.soft || cur.solid)) rebuildCut(cur); draw(); syncPanel() }
+    if (painting && tool === 'refine') { painting = false; if (cur) void finishRefine(cur) }
+    else if (painting) { painting = false; if (cur && (cur.shift || cur.soft || cur.solid)) rebuildCut(cur); draw(); syncPanel() }
     if (drawingLasso && cur) {
       drawingLasso = false
       if (lasso.length > 2) {
@@ -558,4 +611,4 @@ addEventListener('popstate', view); addEventListener('hashchange', view)
 $('navOpen').onclick = (e) => { e.preventDefault(); if (items.length) go('app'); else val('file').click() }
 document.querySelectorAll<HTMLAnchorElement>('a.brand').forEach((a) => (a.onclick = (e) => { e.preventDefault(); go('home') }))
 // test hook, used by the headless checks
-;(window as unknown as { __meebg: object }).__meebg = { get items() { return items }, get cur() { return cur }, addFiles, setDetail(d: number) { if (!cur?.raw) return; cur.detail = d; applyMatte(cur); cur.base = alphaOf(cur.mask); rebuildCut(cur) } }
+;(window as unknown as { __meebg: object }).__meebg = { get items() { return items }, get cur() { return cur }, addFiles, setSolid(v: number) { if (cur) { cur.solid = v; rebuildCut(cur) } }, setDetail(d: number) { if (!cur?.raw) return; cur.detail = d; applyMatte(cur); cur.base = alphaOf(cur.mask); rebuildCut(cur) } }

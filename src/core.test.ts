@@ -136,3 +136,19 @@ describe('matte attached stub', () => {
     expect(r.alpha[80 * w + 75]).toBeGreaterThan(240)
   })
 })
+
+import { resolveRegion } from './core'
+describe('resolveRegion', () => {
+  it('places a blurry edge where the colours say it is', () => {
+    const w = 128, h = 64, rgba = new Uint8ClampedArray(w * h * 4), a = new Uint8ClampedArray(w * h), reg = new Uint8Array(w * h)
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const t = Math.min(1, Math.max(0, (70 - x) / 10), 1), i = y * w + x // true alpha ramps from 1 at x=60 to 0 at x=70
+      rgba[i * 4] = 255 * t; rgba[i * 4 + 2] = 255 * (1 - t); rgba[i * 4 + 3] = 255
+      a[i] = x < 60 ? 255 : 0; reg[i] = x >= 45 && x <= 85 ? 1 : 0
+    }
+    const r = resolveRegion(rgba, a, reg, w, h)!
+    const at = (x: number) => r.alpha[32 * r.cw + (x - r.x0)] / 255
+    expect(at(65)).toBeGreaterThan(0.3); expect(at(65)).toBeLessThan(0.7)
+    expect(at(78)).toBeLessThan(0.1); expect(at(50)).toBeGreaterThan(0.9)
+  })
+})

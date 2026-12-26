@@ -119,18 +119,19 @@
       <button data-tool="brush" title="Paint to remove or restore (B)">Brush</button>
       <button data-tool="magic" title="Click a region to remove or restore it by colour (M)">Magic</button>
       <button data-tool="lasso" title="Draw around a part to remove or restore it (L)">Lasso</button>
+      <button data-tool="refine" title="Paint along hair, fur or leaves to rebuild that edge from the photo's colours (R)">Refine edge</button>
       <button data-tool="pick" title="Take a colour from the photo (I)">Pick colour</button>
       <button data-tool="pan" title="Scroll around when zoomed in">Pan</button>
       <span class="sep"></span>
       <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
       <button id="redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
       <button id="orig" title="Hold to see the original">Original</button>
-      <label class="zoom">Zoom <input id="zoom" type="range" min="1" max="4" step="0.25" value="1"></label>
+      <label class="zoom">Zoom <input id="zoom" type="range" min="1" max="8" step="0.25" value="1"></label>
     </div>
     <div class="opts" id="opts">
       <div class="chips" id="mode" data-for="brush magic lasso"><button data-m="erase" class="on">Remove</button><button data-m="restore">Restore</button></div>
-      <div class="chips" id="bpre" data-for="brush"><button data-s="8">Fine</button><button data-s="22" class="on">Small</button><button data-s="60">Medium</button><button data-s="140">Large</button></div>
-      <label class="row mini" data-for="brush"><span>Size</span><input type="range" id="bsize" min="2" max="300" value="22"><output id="bsizev"></output></label>
+      <div class="chips" id="bpre" data-for="brush refine"><button data-s="8">Fine</button><button data-s="22" class="on">Small</button><button data-s="60">Medium</button><button data-s="140">Large</button></div>
+      <label class="row mini" data-for="brush refine"><span>Size</span><input type="range" id="bsize" min="2" max="300" value="22"><output id="bsizev"></output></label>
       <label class="row mini" data-for="brush"><span>Hardness</span><input type="range" id="bhard" min="0" max="100" value="70"><output id="bhardv"></output></label>
       <label class="row mini" data-for="magic"><span>Tolerance</span><input type="range" id="tol" min="2" max="60" value="18"><output id="tolv"></output></label>
       <label class="row mini chk" data-for="magic"><input type="checkbox" id="contig" checked><span>Only touching area</span></label>
@@ -181,8 +182,8 @@
       <label class="row">Fill see-through <input type="range" id="solid" min="0" max="100" step="5"><output id="solidv"></output></label>
       <p class="note">Fill see-through makes thin or leafy parts solid when the cutout looks ghostly. Shrink removes a leftover halo of the old background. Softness blends the edge.</p>
       <h3>Remove or restore parts</h3>
-      <p class="note">Use the Brush, Magic or Lasso tool above the photo. Magic removes the area you click that matches its colour. Lasso removes what you draw around. Switch to Restore to bring a part back.</p>
-      <div class="btnrow"><button class="btn" data-pick="brush">Brush</button><button class="btn" data-pick="magic">Magic</button><button class="btn" data-pick="lasso">Lasso</button></div>
+      <p class="note">Use the Brush, Magic or Lasso tool above the photo. Magic removes the area you click that matches its colour. Lasso removes what you draw around. Switch to Restore to bring a part back. Refine edge is for hair, fur and leaves: paint along the edge and it is rebuilt from the photo's own colours.</p>
+      <div class="btnrow"><button class="btn" data-pick="brush">Brush</button><button class="btn" data-pick="magic">Magic</button><button class="btn" data-pick="lasso">Lasso</button><button class="btn" data-pick="refine">Refine edge</button></div>
       <h3>Cutout</h3>
       <label class="row">Quality <select id="model2"><option value="best" selected>Best</option><option value="balanced">Balanced</option><option value="fast">Fast</option></select></label>
       <p class="note">Best looks at the photo twice and takes about twice as long as Fast. A new quality applies the next time the photo is cut out.</p>

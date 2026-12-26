@@ -150,6 +150,84 @@ export function guidedFilter(guide: Float32Array, p: Float32Array, w: number, h:
   return Float32Array.from(guide, (v, i) => ma[i] * v + mb[i])
 }
 
+/**
+ * Full-resolution edge snapping: the matte is solved at 1536 px, so at the photo's own size its edge is a soft, enlarged copy.
+ * A guided filter with the full-size photo as the guide pulls alpha onto the real edges (hair strands, fur, outlines), only inside a narrow band around the edge.
+ */
+export function snapAlpha(rgba: Uint8ClampedArray, alpha: Uint8ClampedArray, w: number, h: number, detail = 1): Uint8ClampedArray {
+  const n = w * h, S = Math.max(w, h), rb = Math.max(3, Math.round(S / 220)), r = Math.max(2, Math.round(S / 700))
+  const a0 = Float32Array.from(alpha, (v) => v / 255)
+  let x0 = w, y0 = h, x1 = -1, y1 = -1
+  const edge = new Float32Array(n)
+  for (let i = 0; i < n; i++) if (a0[i] > 0.02 && a0[i] < 0.98) { edge[i] = 1; const x = i % w, y = (i - x) / w; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+  if (x1 < 0 || detail <= 0) return alpha
+  const pad = rb + r + 2; x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(h - 1, y1 + pad)
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1, m = bw * bh, g = new Float32Array(m), p = new Float32Array(m), e = new Float32Array(m)
+  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+    const i = (y + y0) * w + x + x0, j = y * bw + x
+    g[j] = (0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2]) / 255; p[j] = a0[i]; e[j] = edge[i]
+  }
+  const band = blur(e, bw, bh, rb), f = guidedFilter(g, p, bw, bh, r, 2e-4)
+  const out = Uint8ClampedArray.from(alpha)
+  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+    const j = y * bw + x
+    if (band[j] < 0.01) continue
+    const i = (y + y0) * w + x + x0, k = Math.min(1, band[j] * 4) * detail
+    out[i] = Math.round(Math.min(1, Math.max(0, p[j] + k * (f[j] - p[j]))) * 255)
+  }
+  return out
+}
+
+/**
+ * Refine-edge brush: rebuild alpha inside `region` from the photo's own colours. Foreground and background colours are
+ * sampled from the sure pixels outside the painted area; each painted pixel is placed between them. Works on a crop.
+ */
+export function resolveRegion(rgba: Uint8ClampedArray, alpha: Uint8ClampedArray, region: ArrayLike<number>, w: number, h: number) {
+  const S = Math.max(w, h), bwr = Math.max(2, Math.round(S / 400)), r1 = bwr * 2 + 1, r2 = bwr * 12, pad = r2 + 4
+  let x0 = w, y0 = h, x1 = -1, y1 = -1
+  for (let i = 0; i < w * h; i++) if (region[i]) { const x = i % w, y = (i - x) / w; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+  if (x1 < 0) return null
+  x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(h - 1, y1 + pad)
+  const cw = x1 - x0 + 1, ch = y1 - y0 + 1, m = cw * ch
+  const R = new Float32Array(m), G = new Float32Array(m), B = new Float32Array(m), a = new Float32Array(m), reg = new Float32Array(m)
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+    const i = (y + y0) * w + x + x0, j = y * cw + x
+    R[j] = rgba[i * 4] / 255; G[j] = rgba[i * 4 + 1] / 255; B[j] = rgba[i * 4 + 2] / 255; a[j] = alpha[i] / 255; reg[j] = region[i] ? 1 : 0
+  }
+  const wF = Float32Array.from(a, (v, j) => (v > 0.9 && !reg[j] ? 1 : 0)), wB = Float32Array.from(a, (v, j) => (v < 0.1 && !reg[j] ? 1 : 0))
+  const Fh = [R, G, B].map((c) => localColour(c, wF, cw, ch, r1, r2)), Bh = [R, G, B].map((c) => localColour(c, wB, cw, ch, r1, r2))
+  // how much the sure background and foreground colours scatter around their local averages, in units of their separation:
+  // a painted pixel only counts as "more foreground" when it beats that noise floor
+  const devOf = (wt: Float32Array, H: Float32Array[]) => { const dv = Float32Array.from(wt, (v, j) => v * ((R[j] - H[0][j]) ** 2 + (G[j] - H[1][j]) ** 2 + (B[j] - H[2][j]) ** 2)); const nu = blur(dv, cw, ch, r2), de = blur(wt, cw, ch, r2); return Float32Array.from(nu, (v, j) => Math.sqrt(v / (de[j] + 1e-6))) }
+  const sB = devOf(wB, Bh), sF = devOf(wF, Fh), a1 = Float32Array.from(a)
+  for (let j = 0; j < m; j++) {
+    if (!reg[j]) continue
+    const dr = Fh[0][j] - Bh[0][j], dg = Fh[1][j] - Bh[1][j], db = Fh[2][j] - Bh[2][j], d2 = dr * dr + dg * dg + db * db, d = Math.sqrt(d2)
+    const est = ((R[j] - Bh[0][j]) * dr + (G[j] - Bh[1][j]) * dg + (B[j] - Bh[2][j]) * db) / (d2 + 1e-6)
+    const lo = Math.min(0.5, (2 * sB[j]) / (d + 1e-6)), hi = Math.max(0.5, 1 - (2 * sF[j]) / (d + 1e-6))
+    if (hi - lo < 0.3) continue // foreground and background are not separable here by colour: keep what was there
+    const e2 = Math.min(1, Math.max(0, (est - lo) / (hi - lo))), c = smooth(12 / 255, 60 / 255, d)
+    a1[j] = c * e2 + (1 - c) * a[j]
+  }
+  // the new alpha may only differ from the old one near the existing edge and where both colours were actually sampled nearby
+  const haveF = blur(wF, cw, ch, r2), haveB = blur(wB, cw, ch, r2), near = blur(Float32Array.from(a, (v) => (v > 0.1 ? 1 : 0)), cw, ch, Math.max(4, Math.round(S / 60)))
+  for (let j = 0; j < m; j++) if (reg[j] && (haveF[j] < 0.004 || haveB[j] < 0.004 || near[j] < 0.01)) a1[j] = a[j]
+  const guide = Float32Array.from(R, (v, j) => 0.299 * v + 0.587 * G[j] + 0.114 * B[j])
+  const a2 = guidedFilter(guide, a1, cw, ch, Math.max(1, Math.round(bwr / 2)), 1e-4), feather = blur(reg, cw, ch, Math.max(1, Math.round(bwr / 2)))
+  const outA = new Uint8ClampedArray(m), fg = new Uint8ClampedArray(m * 4)
+  for (let j = 0; j < m; j++) {
+    const k = reg[j] ? 1 : feather[j], v = Math.min(1, Math.max(0, a[j] + k * (a2[j] - a[j])))
+    outA[j] = Math.round(v * 255)
+    for (let c = 0; c < 3; c++) {
+      const I = c === 0 ? R[j] : c === 1 ? G[j] : B[j]; let f = I
+      if (k > 0.01 && v > 0.01 && v < 0.98) { const Fk = Fh[c][j], Bk = Bh[c][j]; f = Fk + (v * (I - v * Fk - (1 - v) * Bk)) / (v * v + (1 - v) * (1 - v)) }
+      fg[j * 4 + c] = Math.round(Math.min(1, Math.max(0, f)) * 255)
+    }
+    fg[j * 4 + 3] = k > 0.01 ? 255 : 0 // 0 = leave the picture's own colour
+  }
+  return { x0, y0, cw, ch, alpha: outA, fg }
+}
+
 const smooth = (e0: number, e1: number, x: number) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t) }
 
 /** Local average colour of the pixels selected by weight `wt`, filled outward where nothing was selected nearby. */
