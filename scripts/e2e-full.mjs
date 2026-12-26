@@ -28,7 +28,7 @@ await p.fill('#cmpRange', '20'); await p.dispatchEvent('#cmpRange', 'input'); ch
 const faqs = await p.locator('.faq details').count(); if (faqs) { await p.locator('.faq summary').first().click(); check('FAQ opens', await ev(() => document.querySelector('.faq details').open)) } else check('FAQ present', false)
 const apps = await ev(() => [...document.querySelectorAll('#appsNav li')].map((l) => ({ t: l.textContent.trim().split(/\s/)[0], href: l.querySelector('a')?.href ?? null })))
 console.log('apps footer:', JSON.stringify(apps))
-check('footer: six apps', apps.length === 6)
+check('footer: seven apps', apps.length === 7)
 check('footer: live apps are links', ['MeeBI', 'MeeForms', 'MeeSite'].every((n) => apps.find((a) => a.t.startsWith(n))?.href?.startsWith('https://')))
 check('footer: developer link', await ev(() => [...document.querySelectorAll('footer a')].some((a) => a.href.includes('linkedin.com/in/meeketank'))))
 // sample picture button

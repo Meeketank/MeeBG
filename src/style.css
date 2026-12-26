@@ -158,3 +158,5 @@ body[data-view=home] #homeView{animation:fade .35s ease both}
 .toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:min(92vw,460px);background:#0f172a;color:#fff;border:1px solid #ffffff26;border-radius:12px;padding:11px 16px;font-size:14px;line-height:1.4;z-index:100;box-shadow:0 10px 30px #0006;animation:toastin .25s ease both}.toast.out{opacity:0;transition:opacity .5s}@keyframes toastin{from{opacity:0;transform:translate(-50%,10px)}}
 @media (pointer:coarse){.row input[type=range],.zoom input[type=range]{height:32px}.chips button,.tools button,.btn,.tabs button{min-height:40px}.sw button{width:34px;height:34px}.row select,#model2{min-height:40px}}
 @media (max-width:860px){.opts{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:6px 12px;min-height:0}.opts>*{flex:none}.opts.empty{display:none}.row.mini input[type=range]{width:96px}}
+
+.acct{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hnav .acct{background:transparent;border-color:#ffffff40;color:#fff}.fline a{color:var(--mut)}.fline a:hover{color:var(--tx)}

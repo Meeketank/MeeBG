@@ -18,7 +18,7 @@
   "live": true
  },
  {
-  "name": "MeeVE",
+  "name": "MeeCut",
   "url": "https://meevi.meeket.in",
   "blurb": "Free video editor",
   "live": true
@@ -27,13 +27,19 @@
   "name": "MeePDF",
   "url": "https://meepdf.meeket.in",
   "blurb": "PDF tools",
-  "live": false
+  "live": true
  },
  {
   "name": "MeeBG",
   "url": "https://meebg.meeket.in",
   "blurb": "Background remover",
-  "live": false,
+  "live": true,
   "current": true
+ },
+ {
+  "name": "MeeDwell",
+  "url": "https://meedwell.meeket.in",
+  "blurb": "Coming soon",
+  "live": false
  }
 ]

@@ -452,11 +452,13 @@ function build() {
     if (map[k]) setTool(map[k]); else if (k === 'e') setMode(mode === 'erase' ? 'restore' : 'erase')
     else if (k === '[' || k === ']') { val('bsize').value = String(Math.max(5, Math.min(300, +val('bsize').value + (k === ']' ? 10 : -10)))); syncPanel() }
   })
+  // MeeGroup account: the account page leaves a small hint (name, picture) so the buttons can say who is signed in without loading Firebase here
+  try { const h = JSON.parse(localStorage.getItem('meegroup-hint') ?? 'null') as { name?: string; picture?: string } | null; if (h?.name) document.querySelectorAll<HTMLElement>('[data-acct]').forEach((a) => { a.textContent = h.name!.split(' ')[0]; a.title = 'Your MeeGroup account' }) } catch { /* bad hint */ }
   // home page
   const cmp = $('cmp'), range = val('cmpRange'); range.oninput = () => cmp.style.setProperty('--p', range.value + '%')
   $('appsNav').innerHTML = MEE_APPS.map((a) => a.live
     ? `<li><a href="${a.url}" target="_blank" rel="noopener">${a.name}${a.current ? ' <span class="tag">this app</span>' : ''}<small>${a.blurb}</small></a></li>`
-    : `<li><span class="off">${a.name} <span class="tag">${a.current ? 'this app, link soon' : 'soon'}</span><small>${a.blurb}</small></span></li>`).join('')
+    : `<li><span class="off">${a.name} <span class="tag">soon</span><small>${a.blurb}</small></span></li>`).join('')
   // reveal sections as they scroll in
   const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target) } }), { threshold: 0.12 })
   document.querySelectorAll('.band h2, .band .sub, .cards article, .steps li, .faq details').forEach((el) => { el.classList.add('rv'); io.observe(el) })

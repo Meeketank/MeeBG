@@ -21,7 +21,7 @@ await run({ width: 1366, height: 820 }, async (p) => {
   for (const y of [700, 1400, 99999]) { await p.evaluate((y) => scrollTo(0, y), y); await p.waitForTimeout(900); if (y === 700) await p.screenshot({ path: 'shots/h3-features.png' }) }
   await p.screenshot({ path: 'shots/h2-footer.png' }); await p.evaluate(() => scrollTo(0, 0))
   const foot = await p.evaluate(() => [...document.querySelectorAll('#appsNav li')].map((l) => l.textContent.trim().split(/\s/)[0] + (l.querySelector('a') ? ':link' : ':soon')))
-  check('footer lists six apps', foot.length === 6, foot.join(' '))
+  check('footer lists seven apps', foot.length === 7, foot.join(' '))
   check('crossOriginIsolated', await p.evaluate(() => crossOriginIsolated))
   const t0 = Date.now()
   await p.setInputFiles('#file', ['samples/flowerpot.jpg', 'samples/chelsea.jpg', 'samples/coffee.jpg'])

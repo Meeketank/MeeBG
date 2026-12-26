@@ -1,0 +1,63 @@
+// MeeGroup account page: the same Firebase project as MeeBI and MeeForms, so one Google sign-in and one profile (users/{uid}) everywhere.
+// This is its own page, served without the cross-origin isolation headers the editor needs, because Firebase's Google sign-in
+// popup stops working under them. The editor never loads Firebase: this page leaves a small name/picture hint in localStorage.
+// Config values identify the Firebase project and are public by design; Firebase rules and sign-in protect the data.
+import { initializeApp } from 'firebase/app'
+import { GoogleAuthProvider, getAuth, onAuthStateChanged, signInWithPopup, signOut, updateProfile, type User } from 'firebase/auth'
+import { doc, getFirestore, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore'
+import { MEE_APPS } from './apps'
+import { isBanned, signInMessage, type Profile } from './account-lib'
+
+const app = initializeApp({
+  apiKey: 'AIzaSyAYeRywXAaFFZSoK5vzqCne5L1n3x6U-E0', authDomain: 'meeket-in.firebaseapp.com', databaseURL: 'https://meeket-in-default-rtdb.firebaseio.com',
+  projectId: 'meeket-in', storageBucket: 'meeket-in.firebasestorage.app', messagingSenderId: '308875272962',
+  appId: '1:308875272962:web:54a4f311c8f789cd84d81b',
+})
+const auth = getAuth(app), db = getFirestore(app)
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
+const HINT = 'meegroup-hint'
+const show = (which: 'out' | 'in' | 'load') => { for (const id of ['out', 'in', 'load']) $(id).hidden = id !== which }
+const say = (t: string, err = false) => { const m = $('msg'); m.hidden = !t; m.textContent = t; m.classList.toggle('err', err) }
+const hint = (u: User | null, name = '') => { try { if (u) localStorage.setItem(HINT, JSON.stringify({ name: name || u.displayName || u.email?.split('@')[0] || '', picture: u.photoURL })); else localStorage.removeItem(HINT) } catch { /* storage blocked */ } }
+
+$('apps').innerHTML = MEE_APPS.map((a) => a.live ? `<li><a href="${a.url}" rel="noopener">${a.name}<small>${a.blurb}${a.current ? ' (this app)' : ''}</small></a></li>` : `<li><span>${a.name}<small>${a.blurb}</small></span></li>`).join('')
+
+let stopProfile: (() => void) | null = null
+let editing = false // while a field has focus, an update from another app must not overwrite what is being typed
+const fill = (u: User, p: Profile | null) => {
+  const name = p?.displayName?.trim() || u.displayName || u.email?.split('@')[0] || ''
+  hint(u, name)
+  $('nm').textContent = name; $('em').textContent = u.email ?? p?.email ?? ''
+  const pic = $<HTMLImageElement>('pic'); pic.hidden = !u.photoURL; if (u.photoURL) pic.src = u.photoURL
+  if (editing) return
+  $<HTMLInputElement>('fName').value = name; $<HTMLInputElement>('fPhone').value = p?.phone ?? ''; $<HTMLInputElement>('fOrg').value = p?.organization ?? ''; $<HTMLInputElement>('fJob').value = p?.jobTitle ?? ''
+}
+document.querySelectorAll('#form input').forEach((i) => { i.addEventListener('focus', () => { editing = true }); i.addEventListener('blur', () => { editing = false }) })
+
+// Follows users/{uid} live: an edit or a ban made in any other MeeApp shows here at once, and an edit made here is read by them the same way.
+function showUser(u: User) {
+  stopProfile?.(); show('load')
+  stopProfile = onSnapshot(doc(db, 'users', u.uid), (s) => {
+    const p = s.exists() ? (s.data() as Profile) : null
+    if (isBanned(p)) { stopProfile?.(); void signOut(auth); hint(null); say('Your account has been banned from MeeGroup due to a violation.', true); show('out'); return }
+    fill(u, p); show('in')
+  }, () => { say('Your shared profile could not be reached, so only your Google details show. You can still try saving.'); fill(u, null); show('in') })
+}
+
+onAuthStateChanged(auth, (u) => { if (u) showUser(u); else { stopProfile?.(); hint(null); show('out') } })
+setTimeout(() => { if (!$('load').hidden) { say("Couldn't reach MeeGroup. Check your connection and reload.", true); show('out') } }, 12000)
+
+$('signin').onclick = async () => {
+  say(''); const b = $<HTMLButtonElement>('signin'); b.disabled = true
+  try { const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); await signInWithPopup(auth, p) } catch (e) { const m = signInMessage(e); if (m) say(m, true) } finally { b.disabled = false }
+}
+$('signout').onclick = async () => { await signOut(auth); hint(null); say('You are signed out.') }
+$('form').onsubmit = async (e) => {
+  e.preventDefault(); const u = auth.currentUser; if (!u) return
+  const v = (id: string) => $<HTMLInputElement>(id).value.trim()
+  try {
+    await setDoc(doc(db, 'users', u.uid), { displayName: v('fName'), email: u.email, phone: v('fPhone'), organization: v('fOrg'), jobTitle: v('fJob'), updatedBy: 'meebg', updatedAt: serverTimestamp() }, { merge: true })
+    if (v('fName') && v('fName') !== u.displayName) await updateProfile(u, { displayName: v('fName') })
+    hint(u, v('fName')); $('nm').textContent = v('fName'); say('Saved. Your other MeeApps will show these details too.')
+  } catch { say("Couldn't save your details. Check your connection and try again.", true) }
+}

@@ -152,3 +152,14 @@ describe('resolveRegion', () => {
     expect(at(78)).toBeLessThan(0.1); expect(at(50)).toBeGreaterThan(0.9)
   })
 })
+
+import { isBanned, signInMessage } from './account-lib'
+describe('MeeGroup account helpers', () => {
+  it('spots banned profiles like MeeBI and MeeForms', () => {
+    expect(isBanned(null)).toBe(false); expect(isBanned({ displayName: 'Asha', phone: '+91 98765 43210' })).toBe(false)
+    expect(isBanned({ banned: true })).toBe(true); expect(isBanned({ displayName: ' Banned ' })).toBe(true); expect(isBanned({ phone: '+91 0000' })).toBe(true)
+  })
+  it('stays quiet when the sign-in window is closed', () => {
+    expect(signInMessage({ code: 'auth/popup-closed-by-user' })).toBe(''); expect(signInMessage({ code: 'auth/popup-blocked' })).toMatch(/pop-ups/)
+  })
+})

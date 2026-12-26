@@ -23,11 +23,12 @@
   <header class="hnav">
     <a class="brand" href="#" aria-label="MeeBG home"><img src="/logo.svg" width="30" height="30" alt=""><span>MeeBG</span></a>
     <nav class="hlinks"><a href="#uses">Use cases</a><a href="#features">Features</a><a href="#how">How it works</a><a href="#faq">Questions</a></nav>
+    <a class="btn acct" href="/account" data-acct>Sign in</a>
     <a class="btn pri" href="#app" id="navOpen">Open editor</a>
   </header>
   <section class="hero">
     <div class="hcopy">
-      <span class="pill">Free · no sign-in · no watermark</span>
+      <span class="pill">Free · no sign-in needed · no watermark</span>
       <h1>Free background remover that <em>keeps every detail</em></h1>
       <p>Remove the background from an image right in your browser, down to hair and fine edges. Get a transparent PNG, or put any colour, gradient or photo behind it. Your images never leave your device.</p>
       <div class="cta">
@@ -96,7 +97,7 @@
         <p>Developed by <a href="https://linkedin.com/in/meeketank" target="_blank" rel="noopener">Meeket Tank</a>. Your photos are processed on your device and never uploaded.</p></div>
       <nav aria-label="MeeApps"><h5>MeeApps</h5><ul id="appsNav"></ul></nav>
     </div>
-    <p class="fline">&copy; <span id="yr"></span> Meeket Tank &middot; MeeBI, MeeForms, MeeSite, MeeVE, MeePDF and MeeBG are MeeApps</p>
+    <p class="fline"><a href="/privacy">Privacy</a> &middot; <a href="/terms">Terms</a> &middot; <a href="/account">MeeGroup account</a><br>&copy; <span id="yr"></span> Meeket Tank &middot; MeeBI, MeeForms, MeeSite, MeeCut, MeePDF, MeeBG and MeeDwell are MeeApps</p>
   </footer>
 </div>
 
@@ -106,6 +107,7 @@
   <div class="grow"></div>
   <label class="sel" title="Cutout model">Quality
     <select id="model"><option value="best" selected>Best</option><option value="balanced">Balanced</option><option value="fast">Fast</option><option value="max" hidden id="maxopt">Max detail (experimental)</option></select></label>
+  <a class="btn acct" href="/account" data-acct>Sign in</a>
   <button class="btn" id="theme" title="Switch theme" aria-label="Switch theme">Theme</button>
   <button class="btn pri" id="add">Add images</button>
   <input id="file" type="file" accept="image/*" multiple hidden>

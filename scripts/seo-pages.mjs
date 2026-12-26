@@ -5,7 +5,7 @@ export const PAGES = [
     title: 'Remove Background from Image Free, No Watermark | MeeBG',
     desc: 'Remove the background from any image free online. Fine hair and edge detail, no watermark, no sign-up, and your photo never leaves your device.',
     h1: 'Remove the background from an image, free',
-    lead: 'MeeBG cuts the subject out of a photo in your browser and gives you a clean transparent PNG. There is no watermark, no account and no upload, so it works for private photos too.',
+    lead: 'MeeBG cuts the subject out of a photo in your browser and gives you a clean transparent PNG. There is no watermark, no account needed and no upload, so it works for private photos too.',
     howto: 'How to remove the background from an image',
     steps: ['Open MeeBG and choose a photo, or drop one on the page.', 'Wait a few seconds while the cutout is made on your own device.', 'Fix any spot with the Brush, Magic or Lasso tool: remove what should go, restore what was lost.', 'Download a transparent PNG, or add a new background first.'],
     sections: [
@@ -146,7 +146,7 @@ export const PAGES = [
   },
 ]
 export const HOME_FAQ = [
-  ['Is MeeBG really free, with no watermark?', 'Yes. MeeBG is free, adds no watermark, needs no account and has no daily limit.'],
+  ['Is MeeBG really free, with no watermark?', 'Yes. MeeBG is free, adds no watermark, needs no account to use and has no daily limit.'],
   ['Are my photos uploaded anywhere?', 'No. The cutout is made inside your browser, so your photos never leave your device.'],
   ['How well does it handle hair and fine edges?', 'It handles most hair and fur well. It first finds the subject with an open model, then rebuilds the soft edge from the photo\'s own colours. You can correct the rest with the Brush, Magic and Lasso tools.'],
   ['Can I change the background to a colour, gradient or my own image?', 'Yes. Choose a colour from the palette, type a hex or rgb code, pick a colour from the photo, use a gradient, upload an image, or blur the original background.'],

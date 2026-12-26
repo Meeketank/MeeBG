@@ -15,7 +15,7 @@ const app = () => ({
 export const homeJsonLd = () => ld({ '@context': 'https://schema.org', '@graph': [{ '@type': 'WebSite', name: 'MeeBG', url: SITE + '/' }, app(), faqLd(HOME_FAQ), howtoLd('How to remove the background from an image', PAGES[0].steps)] })
 export const homeFaqHtml = () => HOME_FAQ.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('\n      ')
 export const useCasesHtml = () => PAGES.map((p) => `<a class="uc" href="/${p.slug}"><b>${esc(p.nav)}</b><span>${esc(p.desc.split('. ')[0])}.</span></a>`).join('\n      ')
-const appLinks = () => apps.map((a) => (a.live ? `<li><a href="${a.url}" rel="noopener">${esc(a.name)}</a> <small>${esc(a.blurb)}</small></li>` : `<li><span>${esc(a.name)}</span> <small>${esc(a.blurb)} (soon)</small></li>`)).join('')
+export const appLinks = () => apps.map((a) => (a.live ? `<li><a href="${a.url}" rel="noopener">${esc(a.name)}</a> <small>${esc(a.blurb)}</small></li>` : `<li><span>${esc(a.name)}</span> <small>${esc(a.blurb)} (soon)</small></li>`)).join('')
 const nav = () => PAGES.map((p) => `<a href="/${p.slug}">${esc(p.nav)}</a>`).join('')
 
 export function renderPage(p, date) {
@@ -55,7 +55,7 @@ ${p.sections.map(([h, t]) => `<h2>${esc(h)}</h2>\n<p>${esc(t)}</p>`).join('\n')}
 <div class="rel">${related.map((r) => `<a href="/${r.slug}"><b>${esc(r.nav)}</b><span>${esc(r.h1)}</span></a>`).join('')}<a href="/"><b>MeeBG editor</b><span>Remove a background now</span></a></div>
 </article>
 </main>
-<footer><div class="fw"><div><a class="brand" href="/"><img src="/logo.svg" width="24" height="24" alt="">MeeBG</a><p>Developed by <a href="https://linkedin.com/in/meeketank" rel="noopener">Meeket Tank</a>. Photos are processed on your device and never uploaded.</p></div><div><h3>MeeApps</h3><ul>${appLinks()}</ul></div></div></footer>
+<footer><div class="fw"><div><a class="brand" href="/"><img src="/logo.svg" width="24" height="24" alt="">MeeBG</a><p>Developed by <a href="https://linkedin.com/in/meeketank" rel="noopener">Meeket Tank</a>. Photos are processed on your device and never uploaded.</p></div><div><h3>MeeApps</h3><ul>${appLinks()}</ul></div></div><p class="fl"><a href="/privacy">Privacy</a> &middot; <a href="/terms">Terms</a> &middot; <a href="/account">MeeGroup account</a></p></footer>
 </body>
 </html>
 `
@@ -65,7 +65,9 @@ export const sitemap = (date) => `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 <url><loc>${SITE}/</loc><lastmod>${date}</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url>
 ${PAGES.map((p) => `<url><loc>${SITE}/${p.slug}</loc><lastmod>${date}</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>`).join('\n')}
+<url><loc>${SITE}/privacy</loc><lastmod>${date}</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url>
+<url><loc>${SITE}/terms</loc><lastmod>${date}</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url>
 </urlset>
 `
-export const robots = () => `User-agent: *\nAllow: /\nDisallow: /imgly/\n\nSitemap: ${SITE}/sitemap.xml\n`
+export const robots = () => `User-agent: *\nAllow: /\nDisallow: /imgly/\nDisallow: /account\n\nSitemap: ${SITE}/sitemap.xml\n`
 export const manifest = () => JSON.stringify({ name: 'MeeBG: free background remover', short_name: 'MeeBG', description: 'Remove image backgrounds in your browser. Free, private, no watermark.', start_url: '/', display: 'standalone', background_color: '#0a0f1e', theme_color: '#2563eb', icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] })
