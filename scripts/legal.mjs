@@ -4,6 +4,7 @@ import { SITE, esc, appLinks } from './seo-lib.mjs'
 
 const LINKEDIN = 'https://linkedin.com/in/meeketank'
 const EMAIL = 'meebg@meeket.in'
+const SITE_OWNER = 'https://meeket.in'
 export const LEGAL = [
   {
     slug: 'privacy', title: 'Privacy Policy | MeeBG', desc: 'What MeeBG does and does not do with your photos and your optional MeeGroup account.', h1: 'Privacy Policy',
@@ -15,7 +16,7 @@ export const LEGAL = [
       ['Third parties', 'Google provides sign-in, the database for the MeeGroup account, and Analytics. Our hosting provider, Vercel, delivers the website and may log standard request details such as your IP address and browser type. If you turn on the experimental Max detail model, your browser downloads it from Hugging Face, which can see that download (your IP address and the file requested), but never your photo. Pages and links to other MeeApps are separate sites with their own policies.'],
       ['Your choices and deleting your data', 'Sign out on the account page at any time. You can edit or clear the optional profile details there. To delete the whole MeeGroup account and its profile, use the delete option in MeeForms. Clearing your browser storage removes everything MeeBG keeps on your device.'],
       ['Children', 'MeeBG is not aimed at children under 13 and we do not knowingly collect their details.'],
-      ['Changes and contact', `If this policy changes, the date above changes. Questions can be sent to Meeket Tank at ${EMAIL} or through LinkedIn: ${LINKEDIN}.`],
+      ['Changes and contact', `If this policy changes, the date above changes. Questions can be sent to Meeket Tank at ${EMAIL}, on the website ${SITE_OWNER}, or through LinkedIn: ${LINKEDIN}.`],
     ],
   },
   {
@@ -28,7 +29,7 @@ export const LEGAL = [
       ['No guarantee', 'MeeBG is provided as it is, without promises. Automatic cutouts are not always perfect, so check the result before you rely on it. The service may change, pause or end, and features may be added or removed, though we aim to keep it free.'],
       ['Liability', 'To the extent the law allows, Meeket Tank is not liable for losses that come from using or being unable to use MeeBG, including lost files or edits. Nothing here limits rights you have under the law that cannot be limited.'],
       ['Open-source components', 'MeeBG is built on open-source software and open models. Their own licences apply to those parts.'],
-      ['Changes and contact', `We may update these terms, and the date above will change. Questions can be sent to Meeket Tank at ${EMAIL} or through LinkedIn: ${LINKEDIN}.`],
+      ['Changes and contact', `We may update these terms, and the date above will change. Questions can be sent to Meeket Tank at ${EMAIL}, on the website ${SITE_OWNER}, or through LinkedIn: ${LINKEDIN}.`],
     ],
   },
 ]
