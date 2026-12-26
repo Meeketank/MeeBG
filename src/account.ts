@@ -37,13 +37,19 @@ const fill = (u: User, p: Profile | null) => {
 document.querySelectorAll('#form input').forEach((i) => { i.addEventListener('focus', () => { editing = true }); i.addEventListener('blur', () => { editing = false }) })
 
 // Follows users/{uid} live: an edit or a ban made in any other MeeApp shows here at once, and an edit made here is read by them the same way.
+// Firestore retries a dropped connection by itself; if the listener itself fails (rules, token, long outage) it is started again with a growing pause,
+// and at once when the browser comes back online.
+let retry = 0, retryTimer: ReturnType<typeof setTimeout> | undefined
 function showUser(u: User) {
-  stopProfile?.(); show('load')
+  stopProfile?.(); clearTimeout(retryTimer); show('load')
+  const again = () => { stopProfile?.(); clearTimeout(retryTimer); retryTimer = setTimeout(() => { if (auth.currentUser?.uid === u.uid) showUser(u) }, Math.min(30000, 2000 * 2 ** retry++)) }
+  addEventListener('online', () => { if (auth.currentUser?.uid === u.uid) { retry = 0; showUser(u) } }, { once: true })
   stopProfile = onSnapshot(doc(db, 'users', u.uid), (s) => {
+    retry = 0
     const p = s.exists() ? (s.data() as Profile) : null
     if (isBanned(p)) { stopProfile?.(); void signOut(auth); hint(null); say('Your account has been banned from MeeGroup due to a violation.', true); show('out'); return }
     fill(u, p); show('in')
-  }, () => { say('Your shared profile could not be reached, so only your Google details show. You can still try saving.'); fill(u, null); show('in') })
+  }, () => { say('Your shared profile could not be reached, so only your Google details show. Trying again automatically.'); fill(u, null); show('in'); again() })
 }
 
 onAuthStateChanged(auth, (u) => { if (u) showUser(u); else { stopProfile?.(); hint(null); show('out') } })
