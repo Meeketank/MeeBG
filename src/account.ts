@@ -16,6 +16,8 @@ const app = initializeApp({
 const auth = getAuth(app), db = getFirestore(app)
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const HINT = 'meegroup-hint'
+// remember the page the person came from, so one tap on Sign in and one on Google ends back where they were
+try { const r = new URL(document.referrer); if (r.origin === location.origin && !/^\/account/.test(r.pathname)) sessionStorage.setItem('meebg-return', r.pathname + r.search) } catch { /* no referrer */ }
 const show = (which: 'out' | 'in' | 'load') => { for (const id of ['out', 'in', 'load']) $(id).hidden = id !== which }
 const say = (t: string, err = false) => { const m = $('msg'); m.hidden = !t; m.textContent = t; m.classList.toggle('err', err) }
 const hint = (u: User | null, name = '') => { try { if (u) localStorage.setItem(HINT, JSON.stringify({ name: name || u.displayName || u.email?.split('@')[0] || '', picture: u.photoURL })); else localStorage.removeItem(HINT) } catch { /* storage blocked */ } }
@@ -49,7 +51,7 @@ setTimeout(() => { if (!$('load').hidden) { say("Couldn't reach MeeGroup. Check 
 
 $('signin').onclick = async () => {
   say(''); const b = $<HTMLButtonElement>('signin'); b.disabled = true
-  try { const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); await signInWithPopup(auth, p) } catch (e) { const m = signInMessage(e); if (m) say(m, true) } finally { b.disabled = false }
+  try { const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); await signInWithPopup(auth, p); location.href = sessionStorage.getItem('meebg-return') || '/' } catch (e) { const m = signInMessage(e); if (m) say(m, true) } finally { b.disabled = false }
 }
 $('signout').onclick = async () => { await signOut(auth); hint(null); say('You are signed out.') }
 $('form').onsubmit = async (e) => {

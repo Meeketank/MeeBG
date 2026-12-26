@@ -47,10 +47,10 @@ export function legalPage(l, date) {
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#0a0f1e">
 <link rel="icon" type="image/svg+xml" href="/logo.svg"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/seo.css"><script src="/analytics.js" defer></script>
+<link rel="stylesheet" href="/seo.css"><script src="/analytics.js" defer></script><script src="/acct.js" defer></script>
 </head>
 <body>
-<header class="bar"><a class="brand" href="/"><img src="/logo.svg" width="28" height="28" alt="">MeeBG</a><nav aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/account">Account</a></nav><a class="cta sm" href="/#app">Open editor</a></header>
+<header class="bar"><a class="brand" href="/"><img src="/logo.svg" width="28" height="28" alt="">MeeBG</a><nav aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav><a class="acct" data-acct href="/account">Sign in</a><a class="cta sm" href="/#app">Open editor</a></header>
 <main>
 <article>
 <h1>${esc(l.h1)}</h1>

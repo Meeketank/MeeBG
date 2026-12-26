@@ -35,11 +35,11 @@ export function renderPage(p, date) {
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(p.title)}"><meta name="twitter:description" content="${esc(p.desc)}"><meta name="twitter:image" content="${SITE}/og-image.png">
 <meta name="theme-color" content="#0a0f1e">
 <link rel="icon" type="image/svg+xml" href="/logo.svg"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/seo.css"><script src="/analytics.js" defer></script>
+<link rel="stylesheet" href="/seo.css"><script src="/analytics.js" defer></script><script src="/acct.js" defer></script>
 ${ld({ '@context': 'https://schema.org', '@graph': [crumbs, web, howtoLd(p.howto, p.steps), faqLd(p.faq)] })}
 </head>
 <body>
-<header class="bar"><a class="brand" href="/"><img src="/logo.svg" width="28" height="28" alt="">MeeBG</a><nav aria-label="Tools">${nav()}</nav><a class="cta sm" href="/?preset=${p.preset}">Open editor</a></header>
+<header class="bar"><a class="brand" href="/"><img src="/logo.svg" width="28" height="28" alt="">MeeBG</a><nav aria-label="Tools">${nav()}</nav><a class="acct" data-acct href="/account">Sign in</a><a class="cta sm" href="/?preset=${p.preset}">Open editor</a></header>
 <main>
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/">MeeBG</a> / <span>${esc(p.nav)}</span></nav>
 <article>
