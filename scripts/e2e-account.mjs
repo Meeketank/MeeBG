@@ -29,7 +29,7 @@ check('account page is NOT isolated (so Google popup can open)', !(await p.evalu
 const r = await fetch(O + '/account'); check('account served without COOP/COEP headers', !r.headers.get('cross-origin-opener-policy') && !r.headers.get('cross-origin-embedder-policy'))
 const r2 = await fetch(O + '/'); check('editor still served with COOP/COEP', r2.headers.get('cross-origin-opener-policy') === 'same-origin' && r2.headers.get('cross-origin-embedder-policy') === 'require-corp')
 await p.waitForSelector('#signin:visible', { timeout: 15000 }).catch(() => {}); check('signed-out state shows Continue with Google', await p.locator('#signin').isVisible())
-check('account page lists all seven apps', (await p.locator('#apps li').count()) === 7)
+check('account page lists all eleven apps', (await p.locator('#apps li').count()) === 11)
 await p.setViewportSize({ width: 375, height: 700 }); check('no sideways scroll on a phone', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
 await p.screenshot({ path: 'shots/account.png' })
 console.log('page errors:', errs.length ? errs : 'none'); console.log(fails ? `${fails} FAILED` : 'ALL PASSED')

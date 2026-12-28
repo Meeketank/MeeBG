@@ -41,5 +41,29 @@
   "url": "https://meedwell.meeket.in",
   "blurb": "Home design studio",
   "live": true
+ },
+ {
+  "name": "MeePic",
+  "url": "https://meepic.meeket.in",
+  "blurb": "Photo editor",
+  "live": true
+ },
+ {
+  "name": "MeeDoc",
+  "url": "https://meedoc.meeket.in",
+  "blurb": "Documents",
+  "live": true
+ },
+ {
+  "name": "MeeSlide",
+  "url": "https://meeslide.meeket.in",
+  "blurb": "Presentations",
+  "live": true
+ },
+ {
+  "name": "MeeDraw",
+  "url": "https://meedraw.meeket.in",
+  "blurb": "Diagrams and 3D",
+  "live": true
  }
 ]

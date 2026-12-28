@@ -1,6 +1,14 @@
 // BiRefNet_lite (MIT, onnx-community/BiRefNet_lite-ONNX): a far more detailed segmenter than the bundled model, 224 MB.
 // It is not bundled in the site. It is downloaded once from Hugging Face, kept in the browser's Cache Storage, and used offline after that.
-const BASE = 'https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/main/onnx/'
+// Pinned to one commit, and every download is checked against its SHA-256 before it is cached or run.
+const BASE = 'https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/de15b22ba131738a16dff04aab8bdf8dc32e3ac1/onnx/'
+export const MODEL_SHA256: Record<string, string> = {
+  'model_fp16.onnx': 'd39b897ceb16ae654c1731f3dba0cf9b368d9cae74b5a57459b455cc8bfec402',
+  'model.onnx': '5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333',
+}
+export async function sha256Hex(b: Uint8Array<ArrayBuffer>): Promise<string> {
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map((x) => x.toString(16).padStart(2, '0')).join('')
+}
 export let BIREFNET_URL = BASE + 'model_fp16.onnx'
 const CACHE = 'meebg-models-v1'
 let session: Promise<import('onnxruntime-web/webgpu').InferenceSession> | null = null
@@ -17,9 +25,13 @@ async function fetchModel(onProgress: (done: number, total: number) => void): Pr
   let done = 0
   for (;;) { const { value, done: d } = await reader.read(); if (d) break; chunks.push(value); done += value.length; onProgress(done, total || done) }
   if (total && done !== total) throw new Error('Model download was cut short, try again')
-  if (!hit && cache) await cache.put(BIREFNET_URL, res).catch(() => {}) // best effort: a full cache just means a re-download next time
   const out = new Uint8Array(done); let o = 0
   for (const c of chunks) { out.set(c, o); o += c.length }
+  if ((await sha256Hex(out)) !== MODEL_SHA256[BIREFNET_URL.split('/').pop()!]) {
+    await cache?.delete(BIREFNET_URL).catch(() => {})
+    throw new Error('The downloaded model did not match its checksum and was discarded. Try again.')
+  }
+  if (!hit && cache) await cache.put(BIREFNET_URL, res).catch(() => {}) // best effort: a full cache just means a re-download next time
   return out
 }
 
