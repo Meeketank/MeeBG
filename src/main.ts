@@ -49,7 +49,7 @@ const GRADS: [string, string][] = [['#1e3a8a', '#38bdf8'], ['#f6d365', '#fda085'
 
 const items: Item[] = []
 let cur: Item | null = null
-let tool: Tool = 'move', mode: 'erase' | 'restore' = 'erase'
+let tool: Tool = 'move', mode: 'erase' | 'restore' | 'keep' = 'erase'
 let showOrig = false, nextId = 1, fmt: 'png' | 'jpg' | 'webp' = 'png', ctarget: CT = 'color'
 let lasso: { x: number; y: number }[] = []
 let refineCv: HTMLCanvasElement | null = null // the paint of the Refine edge brush while it is being drawn
@@ -144,8 +144,8 @@ function rebuildCut(it: Item) {
   c.globalCompositeOperation = 'destination-in'; c.drawImage(tmp, 0, 0); c.globalCompositeOperation = 'source-over'
 }
 function snapshot(it: Item) { it.undo.push(alphaOf(it.mask)); it.fgUndo.push(null); if (it.undo.length > 8) { it.undo.shift(); it.fgUndo.shift() } it.redo = []; it.fgRedo = [] }
-function regionEdit(it: Item, region: ArrayLike<number>) {
-  snapshot(it); setAlpha(it.mask, applyRegion(alphaOf(it.mask), region, it.w, it.h, mode, Math.max(1, Math.round(it.w / 900)))); rebuildCut(it); syncPanel(); draw()
+function regionEdit(it: Item, region: ArrayLike<number>, m: 'erase' | 'restore' = mode === 'restore' ? 'restore' : 'erase') {
+  snapshot(it); setAlpha(it.mask, applyRegion(alphaOf(it.mask), region, it.w, it.h, m, Math.max(1, Math.round(it.w / 900)))); rebuildCut(it); syncPanel(); draw()
 }
 function stepHistory(dir: 'undo' | 'redo') {
   if (!cur) return
@@ -324,7 +324,7 @@ const HINTS: Record<Tool, string> = {
   move: 'Drag the subject to move it. Pinch on a phone to resize.',
   brush: 'Paint over the part you want gone, or switch to Restore to bring a part back.',
   magic: 'Click an area. Everything of a similar colour around it is removed or restored.',
-  lasso: 'Draw around a part and let go. It is removed or restored.',
+  lasso: 'Draw around a part and let go. It is removed or restored. "Keep inside" removes everything outside your line.',
   refine: 'Paint along hair, fur or leaves. The edge under the paint is rebuilt from the photo\'s own colours.',
   pick: 'Click the photo to take that colour for the background.',
   pan: 'Drag to scroll when zoomed in.',
@@ -366,12 +366,13 @@ function setTool(t: Tool) {
   tool = t
   document.querySelectorAll<HTMLElement>('#tools [data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === t))
   document.querySelectorAll<HTMLElement>('#opts [data-for]').forEach((e) => (e.hidden = !e.dataset.for!.split(' ').includes(t)))
+  $('keepchip').hidden = t !== 'lasso'; if (t !== 'lasso' && mode === 'keep') setMode('erase') // "Keep inside" only makes sense for the lasso
   $('hintline').textContent = HINTS[t] + (editing() ? ' This view shows the whole photo.' : '')
   $('opts').classList.toggle('empty', ![...document.querySelectorAll('#opts > *:not(.hintline)')].some((e) => !(e as HTMLElement).hidden))
   cv.style.cursor = t === 'move' ? 'grab' : t === 'pan' ? 'default' : t === 'pick' ? 'crosshair' : t === 'lasso' || t === 'magic' ? 'crosshair' : 'none'
   cv.style.touchAction = t === 'pan' ? 'auto' : 'none'; $('cursor').style.display = 'none'; lasso = []; redraw()
 }
-function setMode(m: 'erase' | 'restore') { mode = m; document.querySelectorAll<HTMLElement>('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === m)) }
+function setMode(m: 'erase' | 'restore' | 'keep') { mode = m; document.querySelectorAll<HTMLElement>('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === m)) }
 
 function build() {
   buildPalette()
@@ -409,7 +410,7 @@ function build() {
   for (const id of ['bsize', 'bhard', 'qual', 'tol']) val(id).oninput = syncPanel
   document.querySelectorAll<HTMLElement>('#bpre button').forEach((b) => (b.onclick = () => { val('bsize').value = b.dataset.s!; syncPanel() }))
   document.querySelectorAll<HTMLElement>('[data-pick]').forEach((b) => (b.onclick = () => setTool(b.dataset.pick as Tool)))
-  document.querySelectorAll<HTMLElement>('#mode button').forEach((b) => (b.onclick = () => setMode(b.dataset.m as 'erase' | 'restore')))
+  document.querySelectorAll<HTMLElement>('#mode button').forEach((b) => (b.onclick = () => setMode(b.dataset.m as 'erase' | 'restore' | 'keep')))
   for (const id of ['model', 'model2']) val(id).onchange = () => { val('model').value = val('model2').value = val(id).value }
   $('resetmask').onclick = () => { if (!cur?.base) return; setAlpha(cur.mask, cur.base); cur.shift = cur.soft = 0; cur.solid = 45; cur.undo = []; cur.redo = []; cur.fgUndo = []; cur.fgRedo = []; rebuildCut(cur); syncPanel(); draw() }
   $('redo-cut').onclick = () => { if (cur) { cur.status = 'queued'; cur.shift = cur.soft = 0; cur.solid = 45; renderQueue(); pump() } }
@@ -458,6 +459,8 @@ function build() {
   })
   // MeeBuilds account: the account page leaves a small hint (name, picture) so the buttons can say who is signed in without loading Firebase here
   try { const h = JSON.parse(localStorage.getItem('meegroup-hint') ?? 'null') as { name?: string; picture?: string } | null; if (h?.name) document.querySelectorAll<HTMLElement>('[data-acct]').forEach((a) => { a.textContent = h.name!.split(' ')[0]; a.title = 'Your MeeBuilds account' }) } catch { /* bad hint */ }
+  // offline use after the first visit (not in dev, and not under automated tests unless asked with ?sw=1)
+  if ('serviceWorker' in navigator && !import.meta.env.DEV && (!navigator.webdriver || location.search.includes('sw=1'))) navigator.serviceWorker.register('/sw.js').catch(() => { /* private mode or blocked: the app works the same online */ })
   // home page
   const cmp = $('cmp'), range = val('cmpRange'); range.oninput = () => cmp.style.setProperty('--p', range.value + '%')
   $('appsNav').innerHTML = MEE_APPS.map((a) => a.live
@@ -589,7 +592,7 @@ function pointerSetup() {
       if (lasso.length > 2) {
         const t = newCanvas(cur.w, cur.h), x = t.getContext('2d')!; x.beginPath(); lasso.forEach((p, i) => (i ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y))); x.closePath(); x.fill()
         const a = alphaOf(t), region = new Uint8Array(a.length); for (let i = 0; i < a.length; i++) region[i] = a[i] > 127 ? 1 : 0
-        lasso = []; regionEdit(cur, region)
+        lasso = []; if (mode === 'keep') { for (let i = 0; i < region.length; i++) region[i] ^= 1; regionEdit(cur, region, 'erase') } else regionEdit(cur, region)
       } else { lasso = []; draw() }
     }
     if (tool === 'pick' && !pts.size) setTool('move')

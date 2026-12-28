@@ -1,0 +1,54 @@
+// Refine edge, Keep inside (lasso), 8x zoom and wheel zoom, and offline use through the service worker.
+// Run after `npm run build`: node scripts/e2e-extra.mjs
+import { createRequire } from 'node:module'
+import { spawn } from 'node:child_process'
+const req = createRequire(import.meta.url)
+let pw
+try { pw = req('playwright') } catch { pw = createRequire(process.env.PW_ROOT + '/')('playwright') }
+const srv = spawn('npx', ['vite', 'preview', '--port', '4179', '--strictPort'], { stdio: 'ignore' }); await new Promise((r) => setTimeout(r, 2500))
+const b = await pw.chromium.launch(); let fails = 0
+const check = (n, ok, x = '') => { if (!ok) fails++; console.log(ok ? 'PASS' : 'FAIL', n, x) }
+const O = 'http://localhost:4179', photo = 'samples/coffee.jpg'
+const errs = []
+const ctx = await b.newContext({ viewport: { width: 1280, height: 860 } }), p = await ctx.newPage()
+p.on('pageerror', (e) => errs.push(String(e)))
+const done = () => p.waitForFunction(() => window.__meebg.items.length && window.__meebg.items.every((i) => i.status === 'done' || i.status === 'error'), null, { timeout: 300000 })
+const sum = () => p.evaluate(() => { const i = window.__meebg.cur; const d = i.cut.getContext('2d').getImageData(0, 0, i.w, i.h).data; let n = 0; for (let k = 3; k < d.length; k += 4) n += d[k]; return n })
+const colSum = (x0, x1) => p.evaluate(([x0, x1]) => { const i = window.__meebg.cur; const w = Math.round(i.w * (x1 - x0)), d = i.cut.getContext('2d').getImageData(Math.round(i.w * x0), 0, w, i.h).data; let n = 0; for (let k = 3; k < d.length; k += 4) n += d[k]; return n }, [x0, x1])
+await p.goto(O + '/?nohome'); await p.setInputFiles('#file', photo); await done()
+const at = async (fx, fy) => { const r = await p.locator('#cv').boundingBox(); return [r.x + r.width * fx, r.y + r.height * fy] }
+// zoom
+await p.click('[data-tool=move]'); await p.fill('#zoom', '8'); await p.dispatchEvent('#zoom', 'input')
+check('zoom goes to 8x', (await p.locator('#cv').boundingBox()).width > 2500 || (await p.evaluate(() => document.getElementById('view').scrollWidth)) > 2500)
+await p.fill('#zoom', '1'); await p.dispatchEvent('#zoom', 'input')
+await p.click('[data-tool=brush]'); const v0 = await p.locator('#cv').boundingBox(); const [cx, cy] = await at(0.5, 0.5); await p.mouse.move(cx, cy); await p.keyboard.down('Control'); await p.mouse.wheel(0, -400); await p.keyboard.up('Control'); await p.waitForTimeout(300)
+check('Ctrl + wheel zooms in', (await p.locator('#cv').boundingBox()).width > v0.width * 1.2 || (await p.evaluate(() => +document.getElementById('zoom').value)) > 1)
+await p.fill('#zoom', '1'); await p.dispatchEvent('#zoom', 'input')
+// keep inside
+await p.click('[data-tool=lasso]'); check('Keep inside chip appears for lasso', await p.locator('#keepchip').isVisible())
+const before = await colSum(0, 0.5), beforeR = await colSum(0.5, 1)
+await p.click('#keepchip')
+const pts = [[0.55, 0.15], [0.95, 0.15], [0.95, 0.85], [0.55, 0.85]]
+let [x, y] = await at(...pts[0]); await p.mouse.move(x, y); await p.mouse.down()
+for (const q of pts.slice(1).concat([pts[0]])) { [x, y] = await at(...q); await p.mouse.move(x, y, { steps: 6 }) } await p.mouse.up(); await p.waitForTimeout(400)
+const afterL = await colSum(0, 0.5), afterR = await colSum(0.5, 1)
+check('Keep inside removes what is outside the line', afterL < before * 0.2, `${before} -> ${afterL}`)
+check('Keep inside leaves most of what is inside', afterR > beforeR * 0.6, `${beforeR} -> ${afterR}`)
+await p.click('#undo'); check('Undo brings it back', Math.abs((await colSum(0, 0.5)) - before) < before * 0.02)
+await p.click('[data-tool=brush]'); check('chip hides and mode resets away from lasso', !(await p.locator('#keepchip').isVisible()))
+// refine
+await p.click('[data-tool=refine]'); const s0 = await sum()
+;[x, y] = await at(0.3, 0.3); await p.mouse.move(x, y); await p.mouse.down(); for (const q of [[0.5, 0.15], [0.75, 0.3], [0.8, 0.5], [0.75, 0.7], [0.5, 0.85], [0.25, 0.7], [0.2, 0.5], [0.3, 0.3]]) { [x, y] = await at(...q); await p.mouse.move(x, y, { steps: 6 }) } await p.mouse.up()
+await p.waitForFunction(() => !document.getElementById('busy')?.offsetParent && !document.body.classList.contains('busy'), null, { timeout: 60000 }).catch(() => {}); await p.waitForTimeout(1500)
+const s1 = await sum(); check('Refine edge changes the edge and Undo is available', s1 !== s0 && !(await p.locator('#undo').isDisabled()), `${s0} -> ${s1}`)
+await p.click('#undo'); await p.waitForTimeout(300); check('Undo restores the picture after Refine edge', Math.abs((await sum()) - s0) < s0 * 0.001, `${s0} ${s1} -> ${await sum()}`)
+// offline
+const c2 = await b.newContext({ viewport: { width: 1000, height: 800 } }), q = await c2.newPage()
+await q.goto(O + '/?sw=1&nohome'); await q.waitForFunction(() => navigator.serviceWorker.ready.then(() => true), null, { timeout: 20000 })
+await q.reload(); await q.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 20000 })
+await q.setInputFiles('#file', photo); await q.waitForFunction(() => window.__meebg.items[0]?.status === 'done', null, { timeout: 300000 })
+await c2.setOffline(true); await q.reload(); await q.waitForSelector('#file', { state: 'attached', timeout: 20000 })
+await q.setInputFiles('#file', photo); await q.waitForFunction(() => window.__meebg.items[0]?.status === 'done' || window.__meebg.items[0]?.status === 'error', null, { timeout: 300000 })
+check('works with no connection after the first visit (page and model)', (await q.evaluate(() => window.__meebg.items[0].status)) === 'done')
+console.log('page errors:', errs.length ? errs : 'none'); console.log(fails ? `${fails} FAILED` : 'ALL PASSED')
+await b.close(); srv.kill(); process.exit(fails || errs.length ? 1 : 0)

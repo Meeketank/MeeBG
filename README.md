@@ -16,3 +16,5 @@ Import the repo, no settings needed (`vercel.json` has the build command and hea
 - Google Analytics (stream G-EHF6Y3CWCE) loads from `public/analytics.js` on every page: cross-origin script with `crossorigin`, so it passes the editor's COEP; skipped on localhost and with Do Not Track. The policy says so. Not checked: EU-style cookie consent. `meebg.meeket.in` must be in Firebase Authentication, Authorized domains.
 - Privacy and terms are generated from `scripts/legal.mjs`. Only the owner can supply: address, governing law and a lawyer's review. Legal name is Meeket Tank and contact is meebg@meeket.in, both given by the owner.
 - `node scripts/e2e-account.mjs` tests the page, headers, links and policy pages. Real Google sign-in is not testable headlessly.
+
+- `node scripts/e2e-extra.mjs` covers Refine edge, Keep inside (lasso), 8x and wheel zoom, and offline use. `public/sw.js` saves app files and the cutout model after the first visit so MeeBG opens with no connection; it does not register under automated tests unless the address has `?sw=1`.
