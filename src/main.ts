@@ -2,6 +2,7 @@ import './handoff';
 import '@fontsource-variable/inter'
 import { applyRegion, matte, resolveRegion, snapAlpha, coverRect, dominantColors, fitMax, floodRegion, gradientLine, outSize, parseColor, refineAlpha } from './core'
 import { MEE_APPS } from './apps'
+import { initContextMenu } from './ctx'
 import { birefnetMask, loadBiRefNet } from './birefnet'
 
 type Kind = 'none' | 'color' | 'gradient' | 'image' | 'blur'
@@ -370,7 +371,7 @@ function setTool(t: Tool) {
   $('hintline').textContent = HINTS[t] + (editing() ? ' This view shows the whole photo.' : '')
   $('opts').classList.toggle('empty', ![...document.querySelectorAll('#opts > *:not(.hintline)')].some((e) => !(e as HTMLElement).hidden))
   cv.style.cursor = t === 'move' ? 'grab' : t === 'pan' ? 'default' : t === 'pick' ? 'crosshair' : t === 'lasso' || t === 'magic' ? 'crosshair' : 'none'
-  cv.style.touchAction = t === 'pan' ? 'auto' : 'none'; $('cursor').style.display = 'none'; lasso = []; redraw()
+  cv.style.touchAction = t === 'pan' ? 'pan-x pan-y' : 'none'; $('cursor').style.display = 'none'; lasso = []; redraw()
 }
 function setMode(m: 'erase' | 'restore' | 'keep') { mode = m; document.querySelectorAll<HTMLElement>('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === m)) }
 
@@ -461,6 +462,9 @@ function build() {
   try { const h = JSON.parse(localStorage.getItem('meegroup-hint') ?? 'null') as { name?: string; picture?: string } | null; if (h?.name) document.querySelectorAll<HTMLElement>('[data-acct]').forEach((a) => { a.textContent = h.name!.split(' ')[0]; a.title = 'Your MeeBuilds account' }) } catch { /* bad hint */ }
   // offline use after the first visit (not in dev, and not under automated tests unless asked with ?sw=1)
   if ('serviceWorker' in navigator && !import.meta.env.DEV && (!navigator.webdriver || location.search.includes('sw=1'))) navigator.serviceWorker.register('/sw.js').catch(() => { /* private mode or blocked: the app works the same online */ })
+  initContextMenu()
+  // pinch or Ctrl+wheel over the picture zooms the picture, never the whole page (Safari's own pinch events are cancelled here)
+  for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) $('view').addEventListener(ev, (e) => e.preventDefault())
   // home page
   const cmp = $('cmp'), range = val('cmpRange'); range.oninput = () => cmp.style.setProperty('--p', range.value + '%')
   $('appsNav').innerHTML = MEE_APPS.map((a) => a.live

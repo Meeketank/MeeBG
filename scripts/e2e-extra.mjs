@@ -24,6 +24,17 @@ await p.fill('#zoom', '1'); await p.dispatchEvent('#zoom', 'input')
 await p.click('[data-tool=brush]'); const v0 = await p.locator('#cv').boundingBox(); const [cx, cy] = await at(0.5, 0.5); await p.mouse.move(cx, cy); await p.keyboard.down('Control'); await p.mouse.wheel(0, -400); await p.keyboard.up('Control'); await p.waitForTimeout(300)
 check('Ctrl + wheel zooms in', (await p.locator('#cv').boundingBox()).width > v0.width * 1.2 || (await p.evaluate(() => +document.getElementById('zoom').value)) > 1)
 await p.fill('#zoom', '1'); await p.dispatchEvent('#zoom', 'input')
+// right-click menu and pinch/wheel containment
+{ const [rx, ry] = await at(0.5, 0.5); await p.mouse.click(rx, ry, { button: 'right' })
+  check('right-click opens MeeBG\'s own menu', await p.locator('.ctx').isVisible())
+  const items = await p.locator('.ctx button').allTextContents(); console.log('  menu:', items.join(' | '))
+  check('menu has editor actions only', ['Undo', 'Brush', 'Lasso', 'Zoom in', 'Download'].every((t) => items.includes(t)) && !items.some((t) => /reload|inspect|source|save image|back/i.test(t)))
+  await p.locator('.ctx button', { hasText: 'Brush' }).click(); check('menu item switches the tool', await p.evaluate(() => document.querySelector('[data-tool=brush]').classList.contains('on')) && !(await p.locator('.ctx').count()))
+  await p.mouse.click(rx, ry, { button: 'right' }); const z0 = +(await p.inputValue('#zoom')); await p.locator('.ctx button', { hasText: 'Zoom in' }).click(); check('menu Zoom in zooms the picture', +(await p.inputValue('#zoom')) > z0)
+  await p.mouse.click(rx, ry, { button: 'right' }); await p.keyboard.press('Escape'); check('Escape closes the menu', !(await p.locator('.ctx').count()))
+  await p.fill('#zoom', '1'); await p.dispatchEvent('#zoom', 'input')
+  check('Ctrl + wheel over the picture is kept from zooming the page', await p.evaluate(() => { const e = new WheelEvent('wheel', { ctrlKey: true, deltaY: -50, bubbles: true, cancelable: true }); document.getElementById('view').dispatchEvent(e); return e.defaultPrevented }))
+  await p.click('[data-tool=move]') }
 // keep inside
 await p.click('[data-tool=lasso]'); check('Keep inside chip appears for lasso', await p.locator('#keepchip').isVisible())
 const before = await colSum(0, 0.5), beforeR = await colSum(0.5, 1)
