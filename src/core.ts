@@ -355,3 +355,31 @@ export function matte(rgba: Uint8ClampedArray, alpha: Uint8ClampedArray, w: numb
   }
   return { alpha: out, fg, changed }
 }
+
+
+/** Where the subject is, as a padded crop worth a second look. null when it fills the frame (a crop would add no pixels for the model). */
+export function subjectBox(alpha: ArrayLike<number>, w: number, h: number): { x: number; y: number; w: number; h: number } | null {
+  let x0 = w, y0 = h, x1 = -1, y1 = -1
+  const colN = new Uint32Array(w), rowN = new Uint32Array(h)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (alpha[y * w + x] > 60) { colN[x]++; rowN[y]++ }
+  const thr = (n: number) => Math.max(2, Math.round(n * 0.003)) // a stray speck or rail is not the subject
+  for (let x = 0; x < w; x++) if (colN[x] >= thr(h)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x) }
+  for (let y = 0; y < h; y++) if (rowN[y] >= thr(w)) { y0 = Math.min(y0, y); y1 = Math.max(y1, y) }
+  if (x1 < x0 || y1 < y0) return null
+  const m = Math.round(Math.max(x1 - x0, y1 - y0) * 0.08)
+  const x = Math.max(0, x0 - m), y = Math.max(0, y0 - m), r = Math.min(w, x1 + m + 1), b = Math.min(h, y1 + m + 1)
+  if (Math.max(r - x, b - y) > 0.78 * Math.max(w, h)) return null // under about 1.3x more pixels on the subject: not worth the time
+  return { x, y, w: r - x, h: b - y }
+}
+
+/** Puts the crop's alpha back into the full-size mask, fading over the crop's border so there is no seam. */
+export function mergeCrop(full: Uint8ClampedArray, crop: Uint8ClampedArray, box: { x: number; y: number; w: number; h: number }, w: number, h: number): Uint8ClampedArray {
+  const out = Uint8ClampedArray.from(full), f = Math.max(2, Math.round(Math.min(box.w, box.h) * 0.04))
+  for (let y = 0; y < box.h; y++) for (let x = 0; x < box.w; x++) {
+    // edges that touch the photo's own border have nothing to fade into
+    const dl = box.x === 0 ? f : x, dr = box.x + box.w >= w ? f : box.w - 1 - x, dt = box.y === 0 ? f : y, db = box.y + box.h >= h ? f : box.h - 1 - y
+    const wt = Math.min(1, Math.min(dl, dr, dt, db) / f), i = (box.y + y) * w + box.x + x
+    out[i] = full[i] * (1 - wt) + crop[y * box.w + x] * wt
+  }
+  return out
+}

@@ -1,6 +1,6 @@
 import './handoff';
 import '@fontsource-variable/inter'
-import { applyRegion, matte, resolveRegion, snapAlpha, coverRect, dominantColors, fitMax, floodRegion, gradientLine, outSize, parseColor, refineAlpha } from './core'
+import { applyRegion, matte, resolveRegion, snapAlpha, subjectBox, mergeCrop, coverRect, dominantColors, fitMax, floodRegion, gradientLine, outSize, parseColor, refineAlpha } from './core'
 import { MEE_APPS } from './apps'
 import { initContextMenu } from './ctx'
 import { birefnetMask, loadBiRefNet } from './birefnet'
@@ -162,9 +162,10 @@ function stepHistory(dir: 'undo' | 'redo') {
 // ---------- model ----------
 function busy(text: string | null) { $('busy').hidden = text === null; if (text) $('busyText').textContent = text }
 /** Detail refine: model mask -> colour-aware alpha and cleaned edge colours (see core.matte). Runs on at most 1536 px. */
+const MATTE_CAP = +(new URLSearchParams(location.search).get('mat') ?? (touchy ? 1536 : 2048)) // working size of the colour-aware edge stage
 function applyMatte(it: Item) {
   if (!it.raw) return
-  const k = Math.min(1, 1536 / Math.max(it.w, it.h)), mw = Math.max(1, Math.round(it.w * k)), mh = Math.max(1, Math.round(it.h * k))
+  const k = Math.min(1, MATTE_CAP / Math.max(it.w, it.h)), mw = Math.max(1, Math.round(it.w * k)), mh = Math.max(1, Math.round(it.h * k))
   const rawC = newCanvas(it.w, it.h); setAlpha(rawC, it.raw)
   const sc = newCanvas(mw, mh), sx = sc.getContext('2d')!; sx.imageSmoothingQuality = 'high'; sx.drawImage(it.orig, 0, 0, mw, mh)
   const ac = newCanvas(mw, mh); ac.getContext('2d')!.drawImage(rawC, 0, 0, mw, mh)
@@ -204,21 +205,31 @@ async function cutout(it: Item) {
       busy(null); renderQueue(); if (cur === it) { syncPanel(); redraw() }; return
     }
     const { removeBackground } = await import('@imgly/background-removal')
-    const model = q === 'fast' ? 'isnet_quint8' : 'isnet_fp16', passes = q === 'fast' || q === 'balanced' ? 1 : 2
-    const run = async (src: HTMLCanvasElement, pass: number) => {
+    const model = q === 'fast' ? 'isnet_quint8' : 'isnet_fp16', passes = q === 'fast' || q === 'balanced' ? 1 : 2 // best and closeup look twice
+    const run = async (src: HTMLCanvasElement, label: string, mirrored = false) => {
       const blob: Blob = await new Promise((res) => src.toBlob((b) => res(b!), 'image/png'))
       const out = await removeBackground(blob, {
         publicPath: new URL('/imgly/', location.href).href, model, device: 'cpu',
-        progress: (key, c, t) => busy(key.startsWith('fetch:') ? `Loading the model, ${Math.round((c / t) * 100)} percent` : `Cutting out the subject${passes > 1 ? `, pass ${pass} of ${passes}` : ''}`),
+        progress: (key, c, t) => busy(key.startsWith('fetch:') ? `Loading the model, ${Math.round((c / t) * 100)} percent` : label),
       })
-      const bmp = await createImageBitmap(out), c = newCanvas(it.w, it.h), x = c.getContext('2d')!
-      if (src !== it.orig) { x.translate(it.w, 0); x.scale(-1, 1) } // undo the mirror
-      x.drawImage(bmp, 0, 0, it.w, it.h); return alphaOf(c)
+      const bmp = await createImageBitmap(out), c = newCanvas(src.width, src.height), x = c.getContext('2d')!
+      if (mirrored) { x.translate(src.width, 0); x.scale(-1, 1) } // undo the mirror
+      x.drawImage(bmp, 0, 0, src.width, src.height); return alphaOf(c)
     }
-    let a = await run(it.orig, 1)
+    const look = (n: number) => `Cutting out the subject${passes > 1 ? `, pass ${n} of ${passes}` : ''}`
+    let a = await run(it.orig, look(1))
     if (passes > 1) { // second look at the mirrored photo, averaged: the model's mistakes rarely match
       const f = newCanvas(it.w, it.h), fx = f.getContext('2d')!; fx.translate(it.w, 0); fx.scale(-1, 1); fx.drawImage(it.orig, 0, 0)
-      const b = await run(f, 2); a = Uint8ClampedArray.from(a, (v, i) => (v + b[i]) / 2)
+      const b = await run(f, look(2), true); a = Uint8ClampedArray.from(a, (v, i) => (v + b[i]) / 2)
+    }
+    if (q === 'closeup') { // opt-in: the model sees about 1024 px, so when the subject is small in the frame, look again at just the subject so it gets more of those pixels. It can misjudge hard scenes, so it is not the default
+      const box = subjectBox(a, it.w, it.h)
+      if (box) {
+        busy('Looking closer at the subject'); await new Promise((r) => setTimeout(r, 30))
+        const cc = newCanvas(box.w, box.h); cc.getContext('2d')!.drawImage(it.orig, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h)
+        const ca = await run(cc, 'Looking closer at the subject')
+        a = mergeCrop(a, ca, box, it.w, it.h)
+      }
     }
     busy('Refining edges and colours'); await new Promise((r) => setTimeout(r, 30))
     it.raw = a; applyMatte(it)

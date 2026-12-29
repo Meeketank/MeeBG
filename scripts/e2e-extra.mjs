@@ -53,6 +53,12 @@ await p.click('[data-tool=refine]'); const s0 = await sum()
 await p.waitForFunction(() => !document.getElementById('busy')?.offsetParent && !document.body.classList.contains('busy'), null, { timeout: 60000 }).catch(() => {}); await p.waitForTimeout(1500)
 const s1 = await sum(); check('Refine edge changes the edge and Undo is available', s1 !== s0 && !(await p.locator('#undo').isDisabled()), `${s0} -> ${s1}`)
 await p.click('#undo'); await p.waitForTimeout(300); check('Undo restores the picture after Refine edge', Math.abs((await sum()) - s0) < s0 * 0.001, `${s0} ${s1} -> ${await sum()}`)
+// close-up pass (opt-in quality): runs to the end on a photo and keeps a sensible subject
+{ const c3 = await b.newContext({ viewport: { width: 1100, height: 800 } }), r = await c3.newPage(); await r.goto(O + '/?nohome')
+  check('Quality list offers the close-up option, Best stays the default', (await r.locator('#model option[value=closeup]').count()) === 1 && (await r.evaluate(() => document.getElementById('model').value)) === 'best')
+  await r.evaluate(() => { const m = document.getElementById('model'); m.value = 'closeup'; m.dispatchEvent(new Event('change')) }); await r.setInputFiles('#file', 'samples/flowerpot.jpg'); await r.waitForFunction(() => ['done', 'error'].includes(window.__meebg.items[0]?.status), null, { timeout: 400000 })
+  const st = await r.evaluate(() => { const i = window.__meebg.items[0], d = i.mask.getContext('2d').getImageData(0, 0, i.w, i.h).data; let n = 0; for (let k = 3; k < d.length; k += 4) if (d[k] > 127) n++; return [i.status, n / (i.w * i.h)] })
+  check('close-up pass finishes with a subject', st[0] === 'done' && st[1] > 0.05 && st[1] < 0.95, JSON.stringify(st)); await c3.close() }
 // offline
 const c2 = await b.newContext({ viewport: { width: 1000, height: 800 } }), q = await c2.newPage()
 await q.goto(O + '/?sw=1&nohome'); await q.waitForFunction(() => navigator.serviceWorker.ready.then(() => true), null, { timeout: 20000 })

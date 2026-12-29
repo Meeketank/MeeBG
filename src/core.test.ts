@@ -163,3 +163,17 @@ describe('MeeGroup account helpers', () => {
     expect(signInMessage({ code: 'auth/popup-closed-by-user' })).toBe(''); expect(signInMessage({ code: 'auth/popup-blocked' })).toMatch(/pop-ups/)
   })
 })
+
+import { subjectBox, mergeCrop } from './core'
+describe('subject crop pass', () => {
+  const blob = (w: number, h: number, x0: number, y0: number, x1: number, y1: number) => { const a = new Uint8ClampedArray(w * h); for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) a[y * w + x] = 255; return a }
+  it('finds a padded box around a small subject, ignoring a lone speck', () => {
+    const a = blob(400, 300, 150, 100, 250, 220); a[5 * 400 + 5] = 255
+    const b = subjectBox(a, 400, 300)!; expect(b.x).toBeLessThan(150); expect(b.x + b.w).toBeGreaterThan(250); expect(b.x).toBeGreaterThan(100); expect(b.y).toBeLessThan(100)
+  })
+  it('skips the pass when the subject fills the frame', () => { expect(subjectBox(blob(400, 300, 10, 10, 390, 290), 400, 300)).toBeNull() })
+  it('puts the crop back with no seam at its border', () => {
+    const full = new Uint8ClampedArray(100 * 100).fill(0), crop = new Uint8ClampedArray(40 * 40).fill(255), out = mergeCrop(full, crop, { x: 30, y: 30, w: 40, h: 40 }, 100, 100)
+    expect(out[50 * 100 + 50]).toBe(255); expect(out[30 * 100 + 30]).toBe(0); expect(out[10 * 100 + 10]).toBe(0); expect(out[50 * 100 + 31]).toBeGreaterThan(0); expect(out[50 * 100 + 31]).toBeLessThan(255)
+  })
+})

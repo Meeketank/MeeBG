@@ -108,7 +108,7 @@
   <a class="brand" href="#" aria-label="Back to the MeeBG home page"><img src="/logo.svg" width="28" height="28" alt=""><span>MeeBG</span></a>
   <div class="grow"></div>
   <label class="sel" title="Cutout model">Quality
-    <select id="model"><option value="best" selected>Best</option><option value="balanced">Balanced</option><option value="fast">Fast</option><option value="max" hidden id="maxopt">Max detail (experimental)</option></select></label>
+    <select id="model"><option value="best" selected>Best</option><option value="closeup">Best + close-up (slower)</option><option value="balanced">Balanced</option><option value="fast">Fast</option><option value="max" hidden id="maxopt">Max detail (experimental)</option></select></label>
   <a class="btn acct" href="/account" data-acct>Sign in</a>
   <button class="btn" id="theme" title="Switch theme" aria-label="Switch theme"></button>
   <button class="btn pri" id="add">Add images</button>
@@ -189,7 +189,7 @@
       <p class="note">Use the Brush, Magic or Lasso tool above the photo. Magic removes the area you click that matches its colour. Lasso removes what you draw around. Switch to Restore to bring a part back. Refine edge is for hair, fur and leaves: paint along the edge and it is rebuilt from the photo's own colours.</p>
       <div class="btnrow"><button class="btn" data-pick="brush">Brush</button><button class="btn" data-pick="magic">Magic</button><button class="btn" data-pick="lasso">Lasso</button><button class="btn" data-pick="refine">Refine edge</button></div>
       <h3>Cutout</h3>
-      <label class="row">Quality <select id="model2"><option value="best" selected>Best</option><option value="balanced">Balanced</option><option value="fast">Fast</option></select></label>
+      <label class="row">Quality <select id="model2"><option value="best" selected>Best</option><option value="closeup">Best + close-up (slower)</option><option value="balanced">Balanced</option><option value="fast">Fast</option></select></label>
       <p class="note">Best looks at the photo twice and takes about twice as long as Fast. A new quality applies the next time the photo is cut out.</p>
       <div class="btnrow"><button class="btn" id="redo-cut">Redo cutout</button><button class="btn" id="resetmask">Reset touch ups</button></div>
     </div>
