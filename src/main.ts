@@ -17,7 +17,7 @@ interface Item {
   fine?: { alpha: Uint8ClampedArray; fg: Uint8ClampedArray; mw: number; mh: number } // matting-model result for the edge band, kept so the Detail slider can reapply it
   thumb: string; status: 'queued' | 'working' | 'done' | 'error'; err?: string
   bg: Bg; dx: number; dy: number; scale: number; rot: number; flip: boolean; shadow: number; aspect: string
-  shift: number; soft: number; solid: number
+  shift: number; soft: number; solid: number; contrast: number; decon: number
   undo: Uint8ClampedArray[]; redo: Uint8ClampedArray[]; fgUndo: (FgSnap | null)[]; fgRedo: (FgSnap | null)[]; base?: Uint8ClampedArray; palette?: string[]
 }
 
@@ -55,6 +55,7 @@ let cur: Item | null = null
 let tool: Tool = 'move', mode: 'erase' | 'restore' | 'keep' = 'erase'
 let showOrig = false, nextId = 1, fmt: 'png' | 'jpg' | 'webp' = 'png', ctarget: CT = 'color'
 let lasso: { x: number; y: number }[] = []
+let previewOn = 'bg' // Select & Mask: look at the cutout on black, white or red while editing
 let refineCv: HTMLCanvasElement | null = null // the paint of the Refine edge brush while it is being drawn
 let lastLook: Pick<Item, 'bg' | 'aspect' | 'shadow'> = { bg: { kind: 'none', color: '#2563eb', c1: '#1e3a8a', c2: '#38bdf8', angle: 135, blur: 14 }, aspect: 'orig', shadow: 0 }
 // ?preset=... comes from the guide pages: it only sets the starting look, everything stays editable
@@ -90,10 +91,10 @@ function paintBg(c: CanvasRenderingContext2D, w: number, h: number, it: Item) {
   }
 }
 /** edit = show the whole photo at its own size so brush and click positions map one to one. */
-function render(c: CanvasRenderingContext2D, w: number, h: number, it: Item, o: { edit?: boolean; original?: boolean } = {}) {
+function render(c: CanvasRenderingContext2D, w: number, h: number, it: Item, o: { edit?: boolean; original?: boolean; view?: string } = {}) {
   c.clearRect(0, 0, w, h)
   if (o.original) { c.drawImage(it.orig, 0, 0, w, h); return }
-  paintBg(c, w, h, it)
+  if (o.view && o.view !== 'bg') { c.fillStyle = o.view === 'black' ? '#000' : o.view === 'white' ? '#fff' : '#e11d48'; c.fillRect(0, 0, w, h) } else paintBg(c, w, h, it)
   if (it.status !== 'done') { c.drawImage(it.orig, 0, 0, w, h); return }
   const k = o.edit ? 1 : Math.min(w / it.w, h / it.h) * it.scale
   c.save()
@@ -110,7 +111,7 @@ function draw() {
   const [ow, oh] = edit ? [cur.w, cur.h] : outSize(cur.w, cur.h, cur.aspect, Math.max(cur.w, cur.h))
   const [pw, ph] = fitMax(ow, oh, 1800)
   if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph }
-  render(ctx, pw, ph, cur, { edit, original: showOrig })
+  render(ctx, pw, ph, cur, { edit, original: showOrig, view: previewOn })
   if (refineCv) { ctx.save(); ctx.globalAlpha = 0.55; ctx.drawImage(refineCv, 0, 0, pw, ph); ctx.restore() }
   if (lasso.length > 1) {
     ctx.save(); ctx.scale(pw / cur.w, ph / cur.h); ctx.beginPath(); lasso.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)))
@@ -140,10 +141,15 @@ function setAlpha(c: HTMLCanvasElement, a: Uint8ClampedArray) {
   x.putImageData(img, 0, 0)
 }
 function rebuildCut(it: Item) {
-  const refined = refineAlpha(alphaOf(it.mask), it.w, it.h, it.shift, it.soft, it.solid / 100)
+  const refined = refineAlpha(alphaOf(it.mask), it.w, it.h, it.shift, it.soft, it.solid / 100, it.contrast / 100)
   const tmp = newCanvas(it.w, it.h); setAlpha(tmp, refined)
   const c = it.cut.getContext('2d')!
   c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, it.w, it.h); c.drawImage(it.fg, 0, 0)
+  if (it.decon > 0) { // Decontaminate: pull edge colours toward the nearby sure-foreground colour, which removes old-background tint
+    const img = c.getImageData(0, 0, it.w, it.h), clean = fusionFg(img.data, refined, it.w, it.h, Math.max(2, Math.round(Math.max(it.w, it.h) / 500))), k = it.decon / 100
+    for (let i = 0; i < refined.length; i++) if (refined[i] > 4 && refined[i] < 250) for (let j = 0; j < 3; j++) img.data[i * 4 + j] += (clean[i * 4 + j] - img.data[i * 4 + j]) * k
+    c.putImageData(img, 0, 0)
+  }
   c.globalCompositeOperation = 'destination-in'; c.drawImage(tmp, 0, 0); c.globalCompositeOperation = 'source-over'
 }
 function snapshot(it: Item) { it.undo.push(alphaOf(it.mask)); it.fgUndo.push(null); if (it.undo.length > 8) { it.undo.shift(); it.fgUndo.shift() } it.redo = []; it.fgRedo = [] }
@@ -283,7 +289,7 @@ async function addFiles(files: Iterable<File | Blob>, nameFor?: string) {
       const it: Item = {
         id: nextId++, name: nameFor ?? ((f as File).name ?? '').replace(/\.[^.]+$/, '') ?? 'image', w, h, orig, fg: orig, detail: 85, mask: newCanvas(w, h), cut: newCanvas(w, h),
         thumb: t.toDataURL('image/jpeg', 0.7), status: 'queued', bg: { ...lastLook.bg }, aspect: lastLook.aspect, shadow: lastLook.shadow,
-        dx: 0, dy: 0, scale: 1, rot: 0, flip: false, shift: 0, soft: 0, solid: 45, undo: [], redo: [], fgUndo: [], fgRedo: [],
+        dx: 0, dy: 0, scale: 1, rot: 0, flip: false, shift: 0, soft: 0, solid: 45, contrast: 0, decon: 0, undo: [], redo: [], fgUndo: [], fgRedo: [],
       }
       if (!it.name) it.name = 'image'
       items.push(it); if (!cur) select(it)
@@ -387,6 +393,8 @@ function syncPanel() {
   val('shift').value = String(it.shift); $('shiftv').textContent = String(it.shift)
   val('soft').value = String(it.soft); $('softv').textContent = String(it.soft)
   val('detail').value = String(it.detail); $('detailv').textContent = it.detail + '%'
+  val('contrast').value = String(it.contrast); $('contrastv').textContent = it.contrast ? it.contrast + '%' : 'Off'
+  val('decon').value = String(it.decon); $('deconv').textContent = it.decon ? it.decon + '%' : 'Off'
   val('solid').value = String(it.solid); $('solidv').textContent = it.solid ? it.solid + '%' : 'Off'
   $<HTMLButtonElement>('undo').disabled = !it.undo.length; $<HTMLButtonElement>('redo').disabled = !it.redo.length
   $('fmtnote').textContent = it.status === 'error' ? 'This image failed: ' + it.err : fmt === 'jpg' ? 'JPG has no transparency. A transparent background is saved as white.' : fmt === 'png' ? 'PNG keeps transparency.' : 'WebP keeps transparency and is smaller.'
@@ -440,11 +448,12 @@ function build() {
     snapshot(it); it.detail = +val('detail').value; applyMatte(it); it.base = alphaOf(it.mask); rebuildCut(it); busy(null); syncPanel(); draw()
   }
   val('detail').oninput = () => ($('detailv').textContent = val('detail').value + '%')
-  const edge = (k: 'shift' | 'soft' | 'solid') => {
+  const edge = (k: 'shift' | 'soft' | 'solid' | 'contrast' | 'decon') => {
     let t = 0
     val(k).oninput = () => { if (!cur) return; cur[k] = +val(k).value; syncPanel(); clearTimeout(t); t = window.setTimeout(() => { if (cur) { rebuildCut(cur); draw() } }, 120) }
   }
-  edge('shift'); edge('soft'); edge('solid')
+  edge('shift'); edge('soft'); edge('solid'); edge('contrast'); edge('decon')
+  document.querySelectorAll<HTMLElement>('#prev button').forEach((b) => (b.onclick = () => { previewOn = b.dataset.p!; document.querySelectorAll<HTMLElement>('#prev button').forEach((x) => x.classList.toggle('on', x === b)); draw() }))
   for (const id of ['bsize', 'bhard', 'qual', 'tol']) val(id).oninput = syncPanel
   document.querySelectorAll<HTMLElement>('#bpre button').forEach((b) => (b.onclick = () => { val('bsize').value = b.dataset.s!; syncPanel() }))
   document.querySelectorAll<HTMLElement>('[data-pick]').forEach((b) => (b.onclick = () => setTool(b.dataset.pick as Tool)))

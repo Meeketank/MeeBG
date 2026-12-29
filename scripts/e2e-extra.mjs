@@ -53,6 +53,13 @@ await p.click('[data-tool=refine]'); const s0 = await sum()
 await p.waitForFunction(() => !document.getElementById('busy')?.offsetParent && !document.body.classList.contains('busy'), null, { timeout: 60000 }).catch(() => {}); await p.waitForTimeout(1500)
 const s1 = await sum(); check('Refine edge changes the edge and Undo is available', s1 !== s0 && !(await p.locator('#undo').isDisabled()), `${s0} -> ${s1}`)
 await p.click('#undo'); await p.waitForTimeout(300); check('Undo restores the picture after Refine edge', Math.abs((await sum()) - s0) < s0 * 0.001, `${s0} ${s1} -> ${await sum()}`)
+// Select & Mask: edge contrast thins the soft edge, decontaminate runs, preview on white is screen only
+{ await p.click('#tabs [data-tab=edge]'); const edgeN = () => p.evaluate(() => { const c = window.__meebg.items[0].cut, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let e = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 4 && d[i] < 250) e++; return e })
+  const e0 = await edgeN(); await p.evaluate(() => { for (const [id, v] of [['contrast', 80], ['decon', 100]]) { const el = document.getElementById(id); el.value = v; el.dispatchEvent(new Event('input')) } }); await p.waitForTimeout(3500)
+  const e1 = await edgeN(); check('Edge contrast leaves fewer half-transparent edge pixels', e1 < e0 * 0.8, `${e0} -> ${e1}`)
+  await p.click('#prev [data-p=white]'); const bgPx = await p.evaluate(() => { const c = document.getElementById('cv'), d = c.getContext('2d').getImageData(2, 2, 1, 1).data; return [...d] })
+  check('Preview on white shows white on screen', bgPx[0] === 255 && bgPx[3] === 255, JSON.stringify(bgPx))
+  await p.click('#prev [data-p=bg]'); await p.evaluate(() => { for (const id of ['contrast', 'decon']) { const el = document.getElementById(id); el.value = 0; el.dispatchEvent(new Event('input')) } }); await p.waitForTimeout(2500) }
 // close-up pass (opt-in quality): runs to the end on a photo and keeps a sensible subject
 { const c3 = await b.newContext({ viewport: { width: 1100, height: 800 } }), r = await c3.newPage(); await r.goto(O + '/?nohome')
   check('Quality list offers the close-up option, Best stays the default', (await r.locator('#model option[value=closeup]').count()) === 1 && (await r.evaluate(() => document.getElementById('model').value)) === 'best')

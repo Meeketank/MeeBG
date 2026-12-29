@@ -32,8 +32,8 @@ export function blur(a: Float32Array, w: number, h: number, r: number): Float32A
 }
 
 /** shift > 0 grows the subject, shift < 0 shrinks it (pixels); soft blurs the edge (pixels). Values are 0..255. */
-export function refineAlpha(alpha: Uint8ClampedArray, w: number, h: number, shift: number, soft: number, solid = 0): Uint8ClampedArray {
-  if (shift === 0 && soft <= 0 && solid <= 0) return alpha
+export function refineAlpha(alpha: Uint8ClampedArray, w: number, h: number, shift: number, soft: number, solid = 0, contrast = 0): Uint8ClampedArray {
+  if (shift === 0 && soft <= 0 && solid <= 0 && contrast <= 0) return alpha
   let f: Float32Array<ArrayBufferLike> = Float32Array.from(alpha, (v) => v / 255)
   if (solid > 0) { // solid 0..1 pulls see-through parts (foliage, fur) toward opaque and drops faint noise
     const lo = 0.08 + 0.1 * solid, hi = 1 - 0.75 * solid
@@ -45,6 +45,7 @@ export function refineAlpha(alpha: Uint8ClampedArray, w: number, h: number, shif
     // never turn pixels on that were fully off, or off that were fully on, beyond what the shift asks
   }
   if (soft > 0) f = blur(f as Float32Array, w, h, Math.max(1, Math.round(soft)))
+  if (contrast > 0) { const g = 1 + 4 * contrast; f = f.map((v) => Math.min(1, Math.max(0, (v - 0.5) * g + 0.5))) } // contrast 0..1 steepens the edge: crisper, fewer faint halo pixels
   return Uint8ClampedArray.from(f, (v) => Math.round(v * 255))
 }
 
