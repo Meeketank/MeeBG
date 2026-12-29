@@ -53,6 +53,13 @@ await p.click('[data-tool=refine]'); const s0 = await sum()
 await p.waitForFunction(() => !document.getElementById('busy')?.offsetParent && !document.body.classList.contains('busy'), null, { timeout: 60000 }).catch(() => {}); await p.waitForTimeout(1500)
 const s1 = await sum(); check('Refine edge changes the edge and Undo is available', s1 !== s0 && !(await p.locator('#undo').isDisabled()), `${s0} -> ${s1}`)
 await p.click('#undo'); await p.waitForTimeout(300); check('Undo restores the picture after Refine edge', Math.abs((await sum()) - s0) < s0 * 0.001, `${s0} ${s1} -> ${await sum()}`)
+// Smart click: remove the object under the click, cycle its size, restore it
+{ await p.click('[data-tool=smart]'); await p.click('#mode [data-m=erase]'); const busyGone = () => p.waitForFunction(() => document.getElementById('busy').hidden, null, { timeout: 120000 })
+  const t0 = await sum(); const [sx, sy] = await at(0.5, 0.5); await p.mouse.click(sx, sy); await busyGone(); await p.waitForTimeout(500)
+  const t1 = await sum(); check('Smart click removes the object under the click', t1 < t0 * 0.9, `${t0} -> ${t1}`)
+  await p.mouse.click(sx, sy); await busyGone(); await p.waitForTimeout(500); const t2 = await sum(); check('Clicking the same spot again changes the piece size', t2 !== t1, `${t1} -> ${t2}`)
+  await p.click('#mode [data-m=restore]'); await p.mouse.click(sx, sy); await busyGone(); await p.waitForTimeout(500); const t3 = await sum(); check('Smart click in Restore brings it back', t3 > t2, `${t2} -> ${t3}`)
+  while (!(await p.locator('#undo').isDisabled())) await p.click('#undo'); await p.click('#mode [data-m=erase]'); await p.click('[data-tool=move]') }
 // Select & Mask: edge contrast thins the soft edge, decontaminate runs, preview on white is screen only
 { await p.click('#tabs [data-tab=edge]'); const edgeN = () => p.evaluate(() => { const c = window.__meebg.items[0].cut, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let e = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 4 && d[i] < 250) e++; return e })
   const e0 = await edgeN(); await p.evaluate(() => { for (const [id, v] of [['contrast', 80], ['decon', 100]]) { const el = document.getElementById(id); el.value = v; el.dispatchEvent(new Event('input')) } }); await p.waitForTimeout(3500)

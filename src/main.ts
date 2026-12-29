@@ -4,10 +4,11 @@ import { applyRegion, matte, resolveRegion, snapAlpha, fusionFg, subjectBox, mer
 import { MEE_APPS } from './apps'
 import { initContextMenu } from './ctx'
 import { refineWithMatting } from './matting'
+import { selectAt } from './segment'
 import { birefnetMask, loadBiRefNet } from './birefnet'
 
 type Kind = 'none' | 'color' | 'gradient' | 'image' | 'blur'
-type Tool = 'move' | 'brush' | 'magic' | 'lasso' | 'refine' | 'pick' | 'pan'
+type Tool = 'move' | 'brush' | 'magic' | 'smart' | 'lasso' | 'refine' | 'pick' | 'pan'
 type CT = 'color' | 'c1' | 'c2'
 interface Bg { kind: Kind; color: string; c1: string; c2: string; angle: number; blur: number; img?: ImageBitmap; imgName?: string }
 interface Item {
@@ -69,7 +70,7 @@ let pins: string[] = JSON.parse(localStorage.getItem('meebg-pins') ?? '[]')
 
 const cv = $<HTMLCanvasElement>('cv'), ctx = cv.getContext('2d')!
 const newCanvas = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c }
-const editing = () => tool === 'brush' || tool === 'magic' || tool === 'lasso' || tool === 'refine' || tool === 'pick'
+const editing = () => tool === 'brush' || tool === 'magic' || tool === 'smart' || tool === 'lasso' || tool === 'refine' || tool === 'pick'
 
 // ---------- drawing ----------
 function paintBg(c: CanvasRenderingContext2D, w: number, h: number, it: Item) {
@@ -155,6 +156,19 @@ function rebuildCut(it: Item) {
 function snapshot(it: Item) { it.undo.push(alphaOf(it.mask)); it.fgUndo.push(null); if (it.undo.length > 8) { it.undo.shift(); it.fgUndo.shift() } it.redo = []; it.fgRedo = [] }
 function regionEdit(it: Item, region: ArrayLike<number>, m: 'erase' | 'restore' = mode === 'restore' ? 'restore' : 'erase') {
   snapshot(it); setAlpha(it.mask, applyRegion(alphaOf(it.mask), region, it.w, it.h, m, Math.max(1, Math.round(it.w / 900)))); rebuildCut(it); syncPanel(); draw()
+}
+let lastSmart: { it: Item; x: number; y: number; pick: number } | null = null
+/** Smart click: segment the object under the click (see segment.ts) and remove or restore it. Clicking the same spot again cycles the size. */
+async function smartClick(it: Item, p: { x: number; y: number }) {
+  const again = lastSmart && lastSmart.it === it && Math.hypot(lastSmart.x - p.x, lastSmart.y - p.y) < it.w * 0.01
+  const pick = again ? (lastSmart!.pick + 1) % 3 : 0
+  busy('Finding the outline')
+  const region = await selectAt(it.orig, it.w, it.h, p.x, p.y, 1, pick, () => busy('Reading the photo once, a few seconds')).catch((e) => { console.warn(e); return null })
+  busy(null)
+  if (!region) { toast('The selection model could not load. Check your connection once, then try again.'); return }
+  if (again && it.undo.length) stepHistory('undo')
+  lastSmart = { it, x: p.x, y: p.y, pick }
+  regionEdit(it, region, mode === 'restore' ? 'restore' : 'erase')
 }
 function stepHistory(dir: 'undo' | 'redo') {
   if (!cur) return
@@ -368,6 +382,7 @@ const HINTS: Record<Tool, string> = {
   move: 'Drag the subject to move it. Pinch on a phone to resize.',
   brush: 'Paint over the part you want gone, or switch to Restore to bring a part back.',
   magic: 'Click an area. Everything of a similar colour around it is removed or restored.',
+  smart: 'Click an object or part and the app finds its outline. Remove or Restore decides what happens. Click the same spot again for a bigger or smaller piece. The first click loads a small model.',
   lasso: 'Draw around a part and let go. It is removed or restored. "Keep inside" removes everything outside your line.',
   refine: 'Paint along hair, fur or leaves. The edge under the paint is rebuilt from the photo\'s own colours.',
   pick: 'Click the photo to take that colour for the background.',
@@ -415,7 +430,7 @@ function setTool(t: Tool) {
   $('keepchip').hidden = t !== 'lasso'; if (t !== 'lasso' && mode === 'keep') setMode('erase') // "Keep inside" only makes sense for the lasso
   $('hintline').textContent = HINTS[t] + (editing() ? ' This view shows the whole photo.' : '')
   $('opts').classList.toggle('empty', ![...document.querySelectorAll('#opts > *:not(.hintline)')].some((e) => !(e as HTMLElement).hidden))
-  cv.style.cursor = t === 'move' ? 'grab' : t === 'pan' ? 'default' : t === 'pick' ? 'crosshair' : t === 'lasso' || t === 'magic' ? 'crosshair' : 'none'
+  cv.style.cursor = t === 'move' ? 'grab' : t === 'pan' ? 'default' : t === 'pick' ? 'crosshair' : t === 'lasso' || t === 'magic' || t === 'smart' ? 'crosshair' : 'none'
   cv.style.touchAction = t === 'pan' ? 'pan-x pan-y' : 'none'; $('cursor').style.display = 'none'; lasso = []; redraw()
 }
 function setMode(m: 'erase' | 'restore' | 'keep') { mode = m; document.querySelectorAll<HTMLElement>('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === m)) }
@@ -500,7 +515,7 @@ function build() {
     if (document.body.dataset.view !== 'app' || (e.target as HTMLElement).matches('input[type=text],select')) return
     const k = e.key.toLowerCase()
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); stepHistory(e.shiftKey ? 'redo' : 'undo'); return }
-    const map: Record<string, Tool> = { v: 'move', b: 'brush', m: 'magic', l: 'lasso', r: 'refine', i: 'pick' }
+    const map: Record<string, Tool> = { v: 'move', b: 'brush', m: 'magic', s: 'smart', l: 'lasso', r: 'refine', i: 'pick' }
     if (map[k]) setTool(map[k]); else if (k === 'e') setMode(mode === 'erase' ? 'restore' : 'erase')
     else if (k === '[' || k === ']') { val('bsize').value = String(Math.max(5, Math.min(300, +val('bsize').value + (k === ']' ? 10 : -10)))); syncPanel() }
   })
@@ -600,6 +615,7 @@ function pointerSetup() {
     } else if (tool === 'brush') { snapshot(cur); painting = true; const p = toImg(e); last = p; stamp(cur, p.x, p.y); draw(); syncPanel() }
     else if (tool === 'refine') { snapshot(cur); painting = true; const p = toImg(e); last = p; stampRefine(cur, p.x, p.y); draw(); syncPanel() }
     else if (tool === 'lasso') { drawingLasso = true; lasso = [toImg(e)] }
+    else if (tool === 'smart') void smartClick(cur, toImg(e))
     else if (tool === 'magic') {
       const p = toImg(e), px = cur.orig.getContext('2d')!.getImageData(0, 0, cur.w, cur.h).data
       regionEdit(cur, floodRegion(px, cur.w, cur.h, p.x, p.y, +val('tol').value, val('contig').checked))

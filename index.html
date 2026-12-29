@@ -122,6 +122,7 @@
       <button data-tool="move" class="on" title="Move and resize the subject (V)">Move</button>
       <button data-tool="brush" title="Paint to remove or restore (B)">Brush</button>
       <button data-tool="magic" title="Click a region to remove or restore it by colour (M)">Magic</button>
+      <button data-tool="smart" title="Click an object and it is found for you (S)">Smart click</button>
       <button data-tool="lasso" title="Draw around a part to remove or restore it (L)">Lasso</button>
       <button data-tool="refine" title="Paint along hair, fur or leaves to rebuild that edge from the photo's colours (R)">Refine edge</button>
       <button data-tool="pick" title="Take a colour from the photo (I)">Pick colour</button>
@@ -133,7 +134,7 @@
       <label class="zoom">Zoom <input id="zoom" type="range" min="1" max="8" step="0.25" value="1"></label>
     </div>
     <div class="opts" id="opts">
-      <div class="chips" id="mode" data-for="brush magic lasso"><button data-m="erase" class="on">Remove</button><button data-m="restore">Restore</button><button data-m="keep" id="keepchip" title="Remove everything outside the line you draw" hidden>Keep inside</button></div>
+      <div class="chips" id="mode" data-for="brush magic smart lasso"><button data-m="erase" class="on">Remove</button><button data-m="restore">Restore</button><button data-m="keep" id="keepchip" title="Remove everything outside the line you draw" hidden>Keep inside</button></div>
       <div class="chips" id="bpre" data-for="brush refine"><button data-s="8">Fine</button><button data-s="22" class="on">Small</button><button data-s="60">Medium</button><button data-s="140">Large</button></div>
       <label class="row mini" data-for="brush refine"><span>Size</span><input type="range" id="bsize" min="2" max="300" value="22"><output id="bsizev"></output></label>
       <label class="row mini" data-for="brush"><span>Hardness</span><input type="range" id="bhard" min="0" max="100" value="70"><output id="bhardv"></output></label>

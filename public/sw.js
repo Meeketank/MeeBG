@@ -7,6 +7,6 @@ self.addEventListener('fetch', (e) => {
   const r = e.request, u = new URL(r.url)
   if (r.method !== 'GET' || u.origin !== location.origin || r.headers.has('range')) return
   const keep = (res) => { if (res.ok && res.type === 'basic') { const c = res.clone(); caches.open(CACHE).then((x) => x.put(r, c)) } return res }
-  if (/^\/(assets|imgly|matting)\//.test(u.pathname)) e.respondWith(caches.match(r).then((hit) => hit || fetch(r).then(keep)))
+  if (/^\/(assets|imgly|matting|sam)\//.test(u.pathname)) e.respondWith(caches.match(r).then((hit) => hit || fetch(r).then(keep)))
   else e.respondWith(fetch(r).then(keep).catch(() => caches.match(r).then((hit) => hit || caches.match('/'))))
 })

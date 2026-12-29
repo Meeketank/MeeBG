@@ -18,6 +18,16 @@ const out = 'public/imgly'
     } catch (e) { console.warn('matting model NOT downloaded, the fine-detail step will be off:', e.message) }
   }
 }
+// The click-to-select model (SlimSAM-77, int8, about 14 MB, Apache-2.0): same rule as above, the Smart click tool is off when it is missing.
+for (const [name, remote, sha] of [['vision_encoder_q.onnx', 'vision_encoder_quantized.onnx', 'cce23c7b2e5d4f330932738fb67ba518e04b0d99ccdd1cccd22a7da4e01f2971'], ['mask_decoder_q.onnx', 'prompt_encoder_mask_decoder_quantized.onnx', 'cb90b279f549d2cab7fd6e20c38522438c65d84bdcca3d2a764cff7d857fdce2']]) {
+  const f = 'public/sam/' + name, hash = (b) => crypto.createHash('sha256').update(b).digest('hex')
+  if (fs.existsSync(f) && hash(fs.readFileSync(f)) === sha) continue
+  try {
+    const r = await fetch('https://huggingface.co/Xenova/slimsam-77-uniform/resolve/main/onnx/' + remote); if (!r.ok) throw new Error('HTTP ' + r.status)
+    const b = Buffer.from(await r.arrayBuffer()); if (hash(b) !== sha) throw new Error('checksum mismatch')
+    fs.mkdirSync('public/sam', { recursive: true }); fs.writeFileSync(f, b); console.log('selection model ready', name)
+  } catch (e) { console.warn('selection model NOT downloaded, Smart click will be off:', e.message) }
+}
 if (fs.existsSync(path.join(out, 'resources.json'))) process.exit(0)
 fs.mkdirSync(out, { recursive: true })
 const src = JSON.parse(fs.readFileSync(path.join(data, 'resources.json'), 'utf8'))
