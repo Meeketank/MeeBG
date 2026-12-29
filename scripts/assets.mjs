@@ -1,9 +1,23 @@
 // Builds public/imgly (gitignored): the offline model and wasm files, in the layout the cutout library expects.
 import fs from 'node:fs'
 import path from 'node:path'
+import crypto from 'node:crypto'
 const data = 'node_modules/@imgly/background-removal-data/dist'
 const ort = 'node_modules/onnxruntime-web/dist'
 const out = 'public/imgly'
+// The matting model (ViTMatte-small, int8, 27 MB, MIT): downloaded once and checked against its SHA-256. If the download fails the site still builds, without the fine-detail step.
+{
+  const f = 'public/matting/vitmatte-small-q.onnx', sha = 'a14ddb1a85ac668f652dbeb19734b7dd5e70276b02b810db2061100249107774'
+  const ok = () => fs.existsSync(f) && (await_hash(f) === sha)
+  function await_hash(p) { return crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex') }
+  if (!ok()) {
+    try {
+      const r = await fetch('https://huggingface.co/Xenova/vitmatte-small-distinctions-646/resolve/main/onnx/model_quantized.onnx'); if (!r.ok) throw new Error('HTTP ' + r.status)
+      const b = Buffer.from(await r.arrayBuffer()); if (crypto.createHash('sha256').update(b).digest('hex') !== sha) throw new Error('checksum mismatch')
+      fs.mkdirSync('public/matting', { recursive: true }); fs.writeFileSync(f, b); console.log('matting model ready')
+    } catch (e) { console.warn('matting model NOT downloaded, the fine-detail step will be off:', e.message) }
+  }
+}
 if (fs.existsSync(path.join(out, 'resources.json'))) process.exit(0)
 fs.mkdirSync(out, { recursive: true })
 const src = JSON.parse(fs.readFileSync(path.join(data, 'resources.json'), 'utf8'))

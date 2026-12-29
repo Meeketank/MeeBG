@@ -177,3 +177,16 @@ describe('subject crop pass', () => {
     expect(out[50 * 100 + 50]).toBe(255); expect(out[30 * 100 + 30]).toBe(0); expect(out[10 * 100 + 10]).toBe(0); expect(out[50 * 100 + 31]).toBeGreaterThan(0); expect(out[50 * 100 + 31]).toBeLessThan(255)
   })
 })
+
+import { trimapFromAlpha, fusionFg } from './core'
+describe('matting helpers', () => {
+  it('trimap has sure subject, sure background and a band', () => {
+    const w = 60, h = 60, a = new Uint8ClampedArray(w * h); for (let y = 15; y < 45; y++) for (let x = 15; x < 45; x++) a[y * w + x] = 255
+    const t = trimapFromAlpha(a, w, h, 3); expect(t[30 * w + 30]).toBe(255); expect(t[2 * w + 2]).toBe(0); expect(t[30 * w + 14]).toBe(128); expect(t[30 * w + 16]).toBe(128)
+  })
+  it('fusionFg recovers the subject colour of a half-transparent edge over a blue background', () => {
+    const w = 40, h = 10, rgba = new Uint8ClampedArray(w * h * 4), al = new Uint8ClampedArray(w * h)
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, a = x < 15 ? 1 : x < 19 ? 0.5 : 0; al[i] = a * 255; rgba[i * 4] = a * 255 + (1 - a) * 0; rgba[i * 4 + 1] = 0; rgba[i * 4 + 2] = (1 - a) * 255; rgba[i * 4 + 3] = 255 } // red subject over blue
+    const out = fusionFg(rgba, al, w, h, 4), i = 5 * w + 16; expect(out[i * 4]).toBeGreaterThan(220); expect(out[i * 4 + 2]).toBeLessThan(40)
+  })
+})

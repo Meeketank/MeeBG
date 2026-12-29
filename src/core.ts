@@ -383,3 +383,32 @@ export function mergeCrop(full: Uint8ClampedArray, crop: Uint8ClampedArray, box:
   }
   return out
 }
+
+/** Trimap from an alpha mask: 255 sure subject, 0 sure background, 128 the band in between where a matting model decides. `d` is the band's half width in pixels. */
+export function trimapFromAlpha(alpha: ArrayLike<number>, w: number, h: number, d: number): Uint8Array {
+  const sure = (t: (v: number) => boolean) => Float32Array.from({ length: w * h }, (_, i) => (t(alpha[i]) ? 1 : 0))
+  const inside = blur(sure((v) => v > 244), w, h, d), any = blur(sure((v) => v > 8), w, h, d), t = new Uint8Array(w * h)
+  for (let i = 0; i < t.length; i++) t[i] = inside[i] > 0.995 ? 255 : any[i] < 0.005 ? 0 : 128
+  return t
+}
+
+/**
+ * Foreground colour of a soft edge by blur fusion (Germer et al.): undoes the background that has leaked into semi-transparent pixels, so a new background does not show a halo.
+ * Returns RGBA with the cleaned colour; alpha is untouched. `rgba` and `alpha` are the same size.
+ */
+export function fusionFg(rgba: Uint8ClampedArray, alpha: Uint8ClampedArray, w: number, h: number, r: number): Uint8ClampedArray {
+  const n = w * h, A = Float32Array.from(alpha, (v) => v / 255), out = new Uint8ClampedArray(rgba)
+  const wf = A.map((v) => v ** 3), wb = A.map((v) => (1 - v) ** 3) // lean on the surest pixels
+  const df = blur(wf, w, h, r), db = blur(wb, w, h, r)
+  for (let c = 0; c < 3; c++) {
+    const I = new Float32Array(n); for (let i = 0; i < n; i++) I[i] = rgba[i * 4 + c] / 255
+    const F = blur(I.map((v, i) => v * wf[i]), w, h, r), B = blur(I.map((v, i) => v * wb[i]), w, h, r)
+    for (let i = 0; i < n; i++) {
+      const a = A[i]; if (a <= 0.004 || a >= 0.996) continue
+      const f = df[i] > 1e-3 ? F[i] / df[i] : I[i], b = db[i] > 1e-3 ? B[i] / db[i] : I[i]
+      const v = f + (a * (I[i] - a * f - (1 - a) * b)) / (a * a + (1 - a) * (1 - a))
+      out[i * 4 + c] = Math.max(0, Math.min(1, v)) * 255
+    }
+  }
+  return out
+}

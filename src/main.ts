@@ -1,8 +1,9 @@
 import './handoff';
 import '@fontsource-variable/inter'
-import { applyRegion, matte, resolveRegion, snapAlpha, subjectBox, mergeCrop, coverRect, dominantColors, fitMax, floodRegion, gradientLine, outSize, parseColor, refineAlpha } from './core'
+import { applyRegion, matte, resolveRegion, snapAlpha, fusionFg, subjectBox, mergeCrop, coverRect, dominantColors, fitMax, floodRegion, gradientLine, outSize, parseColor, refineAlpha } from './core'
 import { MEE_APPS } from './apps'
 import { initContextMenu } from './ctx'
+import { refineWithMatting } from './matting'
 import { birefnetMask, loadBiRefNet } from './birefnet'
 
 type Kind = 'none' | 'color' | 'gradient' | 'image' | 'blur'
@@ -13,6 +14,7 @@ interface Item {
   id: number; name: string; w: number; h: number
   orig: HTMLCanvasElement; mask: HTMLCanvasElement; cut: HTMLCanvasElement; fg: HTMLCanvasElement
   raw?: Uint8ClampedArray; detail: number
+  fine?: { alpha: Uint8ClampedArray; fg: Uint8ClampedArray; mw: number; mh: number } // matting-model result for the edge band, kept so the Detail slider can reapply it
   thumb: string; status: 'queued' | 'working' | 'done' | 'error'; err?: string
   bg: Bg; dx: number; dy: number; scale: number; rot: number; flip: boolean; shadow: number; aspect: string
   shift: number; soft: number; solid: number
@@ -186,6 +188,30 @@ function applyMatte(it: Item) {
     fx.putImageData(o, 0, 0)
   }
   it.fg = fg
+  if (it.fine && it.detail > 0) applyFine(it)
+}
+/** Writes the matting model's alpha and its cleaned edge colours into the mask and foreground. */
+function applyFine(it: Item) {
+  const f = it.fine!, ac = newCanvas(f.mw, f.mh); setAlpha(ac, f.alpha)
+  const mc = it.mask.getContext('2d')!; mc.globalCompositeOperation = 'source-over'; mc.clearRect(0, 0, it.w, it.h); mc.imageSmoothingQuality = 'high'; mc.drawImage(ac, 0, 0, it.w, it.h)
+  const full = it.orig.getContext('2d')!.getImageData(0, 0, it.w, it.h).data
+  setAlpha(it.mask, snapAlpha(full, alphaOf(it.mask), it.w, it.h, it.detail / 100))
+  const fs_ = newCanvas(f.mw, f.mh); fs_.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(f.fg), f.mw, f.mh), 0, 0)
+  const fx = it.fg.getContext('2d')!, up = newCanvas(it.w, it.h), ux = up.getContext('2d')!; ux.imageSmoothingQuality = 'high'; ux.drawImage(fs_, 0, 0, it.w, it.h)
+  const a = alphaOf(it.mask), o = fx.getImageData(0, 0, it.w, it.h), u = ux.getImageData(0, 0, it.w, it.h)
+  for (let i = 0; i < a.length; i++) if (a[i] > 4 && a[i] < 250) { o.data[i * 4] = u.data[i * 4]; o.data[i * 4 + 1] = u.data[i * 4 + 1]; o.data[i * 4 + 2] = u.data[i * 4 + 2] }
+  fx.putImageData(o, 0, 0)
+}
+/** Hair-strand detail: the matting model re-solves the edge band of the finished mask. Off with ?vm=0, and in Fast mode. */
+async function fineDetail(it: Item) {
+  if (location.search.includes('vm=0') || val('model').value === 'fast' || it.detail <= 0) return
+  // the matting model gains little past about 1000 px, and its cost grows with pixels
+  const k = Math.min(1, +(new URLSearchParams(location.search).get('vmcap') ?? (touchy ? 1024 : 1280)) / Math.max(it.w, it.h)), mw = Math.max(1, Math.round(it.w * k)), mh = Math.max(1, Math.round(it.h * k))
+  const sc = newCanvas(mw, mh), sx = sc.getContext('2d')!; sx.imageSmoothingQuality = 'high'; sx.drawImage(it.orig, 0, 0, mw, mh)
+  const rgba = sx.getImageData(0, 0, mw, mh).data, ac = newCanvas(mw, mh); ac.getContext('2d')!.drawImage(it.mask, 0, 0, mw, mh)
+  const r = await refineWithMatting(rgba, alphaOf(ac), mw, mh, (d, t) => busy(`Fine hair and edge detail, ${Math.min(d + 1, t)} of ${t}`))
+  if (!r) return
+  it.fine = { alpha: r, fg: fusionFg(rgba, r, mw, mh, Math.max(2, Math.round(Math.max(mw, mh) / 300))), mw, mh }; applyFine(it)
 }
 async function cutout(it: Item) {
   it.status = 'working'; renderQueue(); busy('Preparing the cutout model')
@@ -201,7 +227,7 @@ async function cutout(it: Item) {
     }
     if (usedMax) {
       busy('Refining edges and colours'); await new Promise((r) => setTimeout(r, 30))
-      applyMatte(it); it.base = alphaOf(it.mask); rebuildCut(it); it.undo = []; it.redo = []; it.fgUndo = []; it.fgRedo = []; it.status = 'done'
+      it.fine = undefined; applyMatte(it); it.base = alphaOf(it.mask); rebuildCut(it); it.undo = []; it.redo = []; it.fgUndo = []; it.fgRedo = []; it.status = 'done'
       busy(null); renderQueue(); if (cur === it) { syncPanel(); redraw() }; return
     }
     const { removeBackground } = await import('@imgly/background-removal')
@@ -232,7 +258,7 @@ async function cutout(it: Item) {
       }
     }
     busy('Refining edges and colours'); await new Promise((r) => setTimeout(r, 30))
-    it.raw = a; applyMatte(it)
+    it.raw = a; it.fine = undefined; applyMatte(it); await fineDetail(it)
     it.base = alphaOf(it.mask); rebuildCut(it); it.undo = []; it.redo = []; it.fgUndo = []; it.fgRedo = []; it.status = 'done'
   } catch (e) { console.error('cutout failed', e); it.status = 'error'; it.err = e instanceof Error ? e.message : String(e) }
   busy(null); renderQueue(); if (cur === it) { syncPanel(); redraw() }
